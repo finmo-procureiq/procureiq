@@ -5,12 +5,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import GlobalSearch from './GlobalSearch'
 import NotificationBell from './NotificationBell'
+import { canAccess } from '@/lib/access'
 
 export default function Sidebar() {
   const [companies, setCompanies] = useState<any[]>([])
   const [activeCompany, setActiveCompany] = useState<any>(null)
   const [userProfile, setUserProfile] = useState<any>(null)
-  const [userRole, setUserRole] = useState<string>('')
+  const [userRoles, setUserRoles] = useState<string[]>([])
+  const [rolesLoaded, setRolesLoaded] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const pathname = usePathname()
   const supabase = createClient()
@@ -35,12 +37,12 @@ export default function Sidebar() {
         setActiveCompany(active)
         if (!saved && active) localStorage.setItem('activeCompanyId', active.id)
       }
-      // Fetch role via API to avoid RLS issues with roles join
-      const roleRes = await fetch('/api/companies/my-role').then(r => r.json()).catch(() => ({}))
-      if (roleRes?.role) {
-        console.log('User role detected:', roleRes.role)
-        setUserRole(roleRes.role)
-      }
+      // Roles for the ACTIVE company (company_members.roles)
+      const activeId = localStorage.getItem('activeCompanyId') || ''
+      const roleRes = await fetch('/api/companies/my-role?companyId=' + activeId)
+        .then(r => r.json()).catch(() => ({}))
+      setUserRoles(Array.isArray(roleRes?.roles) ? roleRes.roles : [])
+      setRolesLoaded(true)
     } catch(e) { console.error(e) }
   }
 
@@ -60,12 +62,10 @@ export default function Sidebar() {
 
   if (pathname?.startsWith('/auth')) return null
 
-  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(userRole)
-  const isApprover = ['SUPER_ADMIN', 'ADMIN', 'L1_CHECKER', 'L2_CHECKER', 'L3_CHECKER'].includes(userRole)
-  const isMaker = userRole === 'MAKER'
-  const canSeeFinance = isAdmin || isApprover
-  // Show everything if role not loaded yet
-  const showAll = userRole === ''
+  // Show a link only if the user's roles allow that screen.
+  // Until roles load, show nothing sensitive (avoids a flash of admin links).
+  const can = (href: string) => rolesLoaded && canAccess(href, userRoles)
+  const any = (...hrefs: string[]) => hrefs.some(can)
 
   return (
     <>
@@ -111,28 +111,28 @@ export default function Sidebar() {
       </div>
 
       <nav style={{ flex:1, padding:'8px 0', overflowY:'auto' }}>
-        <NavLink href="/dashboard" label="Dashboard" pathname={pathname} />
+        {can('/dashboard') && <NavLink href="/dashboard" label="Dashboard" pathname={pathname} />}
 
-        <SectionLabel label="PROCUREMENT" />
-        <NavLink href="/suppliers" label="Suppliers" pathname={pathname} />
-        {(showAll || isMaker || isAdmin) && <NavLink href="/requests" label="My Requests" pathname={pathname} />}
-        {(showAll || isApprover) && <NavLink href="/approvals" label="Approvals" pathname={pathname} />}
-        {(showAll || isApprover || isMaker || isAdmin) && <NavLink href="/rejections" label="Rejections" pathname={pathname} />}
+        {any('/suppliers','/requests','/approvals','/rejections') && <SectionLabel label="PROCUREMENT" />}
+        {can('/suppliers') && <NavLink href="/suppliers" label="Suppliers" pathname={pathname} />}
+        {can('/requests') && <NavLink href="/requests" label="My Requests" pathname={pathname} />}
+        {can('/approvals') && <NavLink href="/approvals" label="Approvals" pathname={pathname} />}
+        {can('/rejections') && <NavLink href="/rejections" label="Rejections" pathname={pathname} />}
 
-        {(showAll || canSeeFinance) && <SectionLabel label="FINANCE" />}
-        {(showAll || canSeeFinance) && <NavLink href="/payments" label="Payments" pathname={pathname} />}
-        {(showAll || canSeeFinance) && <NavLink href="/reports" label="Reports" pathname={pathname} />}
-        {(showAll || canSeeFinance) && <NavLink href="/analytics" label="Analytics" pathname={pathname} />}
+        {any('/payments','/reports','/analytics') && <SectionLabel label="FINANCE" />}
+        {can('/payments') && <NavLink href="/payments" label="Payments" pathname={pathname} />}
+        {can('/reports') && <NavLink href="/reports" label="Reports" pathname={pathname} />}
+        {can('/analytics') && <NavLink href="/analytics" label="Analytics" pathname={pathname} />}
 
-        <SectionLabel label="COMPLIANCE" />
-        <NavLink href="/audit" label="Audit Trail" pathname={pathname} />
+        {can('/audit') && <SectionLabel label="COMPLIANCE" />}
+        {can('/audit') && <NavLink href="/audit" label="Audit Trail" pathname={pathname} />}
 
-        {(showAll || isAdmin) && <SectionLabel label="ADMIN" />}
-        {(showAll || isAdmin) && <NavLink href="/admin/users" label="Users & Roles" pathname={pathname} />}
-        {(showAll || isAdmin) && <NavLink href="/admin/matrix" label="Approval Matrix" pathname={pathname} />}
-        {(showAll || isAdmin) && <NavLink href="/admin/entities" label="Manage Entities" pathname={pathname} />}
-        {(showAll || isAdmin) && <NavLink href="/admin/departments" label="Manage Departments" pathname={pathname} />}
-        {(showAll || isAdmin) && <NavLink href="/admin/delegation" label="Approver Delegation" pathname={pathname} />}
+        {can('/admin') && <SectionLabel label="ADMIN" />}
+        {can('/admin') && <NavLink href="/admin/users" label="Users & Roles" pathname={pathname} />}
+        {can('/admin') && <NavLink href="/admin/matrix" label="Approval Matrix" pathname={pathname} />}
+        {can('/admin') && <NavLink href="/admin/entities" label="Manage Entities" pathname={pathname} />}
+        {can('/admin') && <NavLink href="/admin/departments" label="Manage Departments" pathname={pathname} />}
+        {can('/admin') && <NavLink href="/admin/delegation" label="Approver Delegation" pathname={pathname} />}
       </nav>
 
       <div style={{ padding:'14px 20px', borderTop:'1px solid rgba(255,255,255,0.08)', background:'rgba(0,0,0,0.1)' }}>
@@ -140,9 +140,11 @@ export default function Sidebar() {
           <div style={{ marginBottom:'10px' }}>
             <div style={{ fontSize:'13px', fontWeight:'600', color:'#fff', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{userProfile.full_name}</div>
             <div style={{ fontSize:'11px', color:'rgba(196,176,240,0.6)', marginTop:'1px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{userProfile.email}</div>
-            {userRole && (
-              <div style={{ fontSize:'10px', marginTop:'4px', padding:'2px 8px', background:'rgba(155,114,245,0.2)', color:'#C4B0F0', borderRadius:'20px', display:'inline-block' }}>
-                {userRole.replace(/_/g,' ')}
+            {userRoles.length > 0 && (
+              <div style={{ marginTop:'4px', display:'flex', flexWrap:'wrap', gap:'4px' }}>
+                {userRoles.map(r => (
+                  <span key={r} style={{ fontSize:'10px', padding:'2px 8px', background:'rgba(155,114,245,0.2)', color:'#C4B0F0', borderRadius:'20px' }}>{r}</span>
+                ))}
               </div>
             )}
           </div>
