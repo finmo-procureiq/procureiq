@@ -32,7 +32,7 @@ export default function RequestsPage() {
   const [supplierSearch, setSupplierSearch] = useState('')
   const [supplierDropOpen, setSupplierDropOpen] = useState(false)
   const [showSupplierModal, setShowSupplierModal] = useState(false)
-  const [supplierForm, setSupplierForm] = useState({ name:'', contact_email:'', category:'', status:'approved' })
+  const [supplierForm, setSupplierForm] = useState({ name:'', contact_email:'', category:'', description:'', status:'approved' })
   const [savingSupplier, setSavingSupplier] = useState(false)
   const [form, setForm] = useState({
     title: '', description: '', amount: '', currency: 'INR',
@@ -122,6 +122,7 @@ export default function RequestsPage() {
 
   async function createSupplierInline() {
     if (!supplierForm.name || !formEntityId) return
+    if (!supplierForm.description.trim()) { alert('Please add a brief description of the services this supplier provides.'); return }
     setSavingSupplier(true)
     const { data: { user: currentUser } } = await supabase.auth.getUser()
     const { data, error } = await supabase.from('suppliers').insert({
@@ -129,6 +130,7 @@ export default function RequestsPage() {
       name: supplierForm.name,
       contact_email: supplierForm.contact_email || null,
       category: supplierForm.category || null,
+      description: supplierForm.description.trim(),
       status: supplierForm.status,
       payment_terms: 30,
       created_by: currentUser?.id || null,
@@ -138,7 +140,7 @@ export default function RequestsPage() {
     setForm(f => ({ ...f, supplier_id: data.id }))
     setSupplierSearch('')
     setShowSupplierModal(false)
-    setSupplierForm({ name:'', contact_email:'', category:'', status:'approved' })
+    setSupplierForm({ name:'', contact_email:'', category:'', description:'', status:'approved' })
     setSavingSupplier(false)
   }
 
@@ -1145,6 +1147,14 @@ export default function RequestsPage() {
                   value={supplierForm.category} onChange={e => setSupplierForm({...supplierForm, category:e.target.value})} placeholder="e.g. IT Services, Logistics"/>
               </div>
               <div>
+                <label style={{ display:'block', fontSize:'12px', fontWeight:'500', color:'#6b7280', marginBottom:'4px' }}>Description of Services <span style={{ color:'#dc2626' }}>*</span></label>
+                <textarea style={{ width:'100%', padding:'8px 11px', border:'1px solid #d1d5db', borderRadius:'8px', fontSize:'13px', outline:'none', boxSizing:'border-box' as any, minHeight:'64px', resize:'vertical' as any, fontFamily:'inherit' }}
+                  value={supplierForm.description} onChange={e => setSupplierForm({...supplierForm, description:e.target.value})} placeholder="e.g. Monthly office rent for Singapore HQ"/>
+                <div style={{ marginTop:'6px', fontSize:'12px', color:'#6b7280', background:'#F3EFFE', borderLeft:'3px solid #9B72F5', borderRadius:'4px', padding:'6px 10px', lineHeight:1.4 }}>
+                  <strong>Why this is required:</strong> briefly describe what we buy from this supplier. Approvers use it to understand why the supplier exists.
+                </div>
+              </div>
+              <div>
                 <label style={{ display:'block', fontSize:'12px', fontWeight:'500', color:'#6b7280', marginBottom:'4px' }}>Contact Email</label>
                 <input style={{ width:'100%', padding:'8px 11px', border:'1px solid #d1d5db', borderRadius:'8px', fontSize:'13px', outline:'none', boxSizing:'border-box' as any }}
                   type="email" value={supplierForm.contact_email} onChange={e => setSupplierForm({...supplierForm, contact_email:e.target.value})} placeholder="supplier@company.com"/>
@@ -1166,9 +1176,9 @@ export default function RequestsPage() {
                 style={{ padding:'9px 18px', border:'1px solid #e5e7eb', borderRadius:'8px', background:'#fff', fontSize:'14px', cursor:'pointer' }}>
                 Cancel
               </button>
-              <button onClick={createSupplierInline} disabled={savingSupplier || !supplierForm.name}
+              <button onClick={createSupplierInline} disabled={savingSupplier || !supplierForm.name || !supplierForm.description.trim()}
                 style={{ padding:'9px 18px', border:'none', borderRadius:'8px', fontSize:'14px', fontWeight:'500', cursor:'pointer', color:'#fff',
-                  background: !supplierForm.name ? '#c4b5fd' : '#9B72F5', opacity: savingSupplier ? 0.7 : 1 }}>
+                  background: (!supplierForm.name || !supplierForm.description.trim()) ? '#c4b5fd' : '#9B72F5', opacity: savingSupplier ? 0.7 : 1 }}>
                 {savingSupplier ? 'Saving...' : 'Save & Select'}
               </button>
             </div>

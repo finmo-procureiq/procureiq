@@ -13,7 +13,7 @@ export default function SuppliersPage() {
   const [formEntityId, setFormEntityId] = useState<string>('')
   const [form, setForm] = useState({
     name: '', contact_email: '', contact_phone: '', gstin: '',
-    bank_name: '', bank_account: '', bank_ifsc: '', address: '',
+    bank_name: '', bank_account: '', bank_ifsc: '', address: '', description: '',
     payment_terms: '30', category: '', status: 'approved'
   })
 
@@ -49,7 +49,7 @@ export default function SuppliersPage() {
     try {
       const { data } = await supabase
         .from('suppliers')
-        .select('id, name, contact_email, contact_phone, gstin, bank_name, bank_account, bank_ifsc, address, payment_terms, category, status, created_at, company_id')
+        .select('id, name, contact_email, contact_phone, gstin, bank_name, bank_account, bank_ifsc, address, description, payment_terms, category, status, created_at, company_id')
         .order('name')
       setSuppliers(data || [])
     } catch (e) {
@@ -60,6 +60,7 @@ export default function SuppliersPage() {
 
   async function handleSave() {
     if (!form.name || !formEntityId) return
+    if (!form.description.trim()) { alert('Please add a brief description of the services this supplier provides.'); return }
     setSaving(true)
     try {
       const { data: { user } } = await supabase.auth.getUser()
@@ -73,6 +74,7 @@ export default function SuppliersPage() {
         bank_account: form.bank_account || null,
         bank_ifsc: form.bank_ifsc || null,
         address: form.address || null,
+        description: form.description.trim(),
         payment_terms: parseInt(form.payment_terms) || 30,
         category: form.category || null,
         status: form.status,
@@ -80,7 +82,7 @@ export default function SuppliersPage() {
       })
       if (error) { alert('Error saving supplier: ' + error.message); setSaving(false); return }
       setShowForm(false)
-      setForm({ name:'', contact_email:'', contact_phone:'', gstin:'', bank_name:'', bank_account:'', bank_ifsc:'', address:'', payment_terms:'30', category:'', status:'approved' })
+      setForm({ name:'', contact_email:'', contact_phone:'', gstin:'', bank_name:'', bank_account:'', bank_ifsc:'', address:'', description:'', payment_terms:'30', category:'', status:'approved' })
       await loadSuppliers()
     } catch (e: any) {
       alert('Error saving supplier: ' + e.message)
@@ -98,10 +100,10 @@ export default function SuppliersPage() {
       s.name, s.category || '', s.status,
       s.contact_email || '', s.contact_phone || '',
       s.gstin || '', s.bank_name || '', s.bank_account || '', s.bank_ifsc || '',
-      `Net ${s.payment_terms} days`, s.address || '',
+      `Net ${s.payment_terms} days`, s.address || '', s.description || '',
       companies.find(c => c.id === s.company_id)?.code || ''
     ])
-    const headers = ['Name','Category','Status','Email','Phone','GSTIN','Bank','Account','IFSC','Payment Terms','Address','Entity']
+    const headers = ['Name','Category','Status','Email','Phone','GSTIN','Bank','Account','IFSC','Payment Terms','Address','Description','Entity']
     const escape = (v: any) => { const s = String(v ?? '').replace(/"/g,'""'); return /[,"\n]/.test(s)?`"${s}"`:s }
     const csv = [headers.join(','), ...rows.map(r => r.map(escape).join(','))].join('\n')
     const blob = new Blob([csv], { type:'text/csv' })
@@ -246,6 +248,7 @@ export default function SuppliersPage() {
                   <tr key={s.id} style={{ borderBottom:'1px solid #f3f4f6' }}>
                     <td style={{ padding:'12px 16px', fontWeight:'500' }}>
                       {s.name}
+                      {s.description && <div style={{ fontSize:'12px', color:'#6b7280', marginTop:'2px', fontWeight:'400' }}>{s.description}</div>}
                       {s.address && <div style={{ fontSize:'11px', color:'#9ca3af', marginTop:'2px' }}>{s.address}</div>}
                     </td>
                     <td style={{ padding:'12px 16px' }}>
@@ -356,6 +359,15 @@ export default function SuppliersPage() {
                 <input style={inp} value={form.bank_ifsc} onChange={e => setForm({...form, bank_ifsc:e.target.value})} placeholder="DBSSSGSG"/>
               </div>
               <div style={{ gridColumn:'1/-1' }}>
+                <label style={lbl}>Description of Services <span style={{ color:'#dc2626' }}>*</span></label>
+                <textarea style={{ ...inp, minHeight:'72px', resize:'vertical' as any, fontFamily:'inherit' }} value={form.description}
+                  onChange={e => setForm({...form, description:e.target.value})}
+                  placeholder="e.g. Monthly office rent for Singapore HQ"/>
+                <div style={{ marginTop:'6px', fontSize:'12px', color:'#6b7280', background:'#F3EFFE', borderLeft:'3px solid #9B72F5', borderRadius:'4px', padding:'6px 10px', lineHeight:1.4 }}>
+                  <strong>Why this is required:</strong> briefly describe what we buy from this supplier. Approvers use it to understand why the supplier exists when reviewing requests.
+                </div>
+              </div>
+              <div style={{ gridColumn:'1/-1' }}>
                 <label style={lbl}>Address</label>
                 <input style={inp} value={form.address} onChange={e => setForm({...form, address:e.target.value})} placeholder="Full business address"/>
               </div>
@@ -366,9 +378,9 @@ export default function SuppliersPage() {
                 style={{ padding:'9px 18px', border:'1px solid #e5e7eb', borderRadius:'8px', background:'#fff', fontSize:'14px', cursor:'pointer' }}>
                 Cancel
               </button>
-              <button onClick={handleSave} disabled={saving || !form.name}
+              <button onClick={handleSave} disabled={saving || !form.name || !form.description.trim()}
                 style={{ padding:'9px 18px', border:'none', borderRadius:'8px', fontSize:'14px', fontWeight:'500', cursor:'pointer', color:'#fff',
-                  background: !form.name ? '#c4b5fd' : '#9B72F5', opacity: saving ? 0.7 : 1 }}>
+                  background: (!form.name || !form.description.trim()) ? '#c4b5fd' : '#9B72F5', opacity: saving ? 0.7 : 1 }}>
                 {saving ? 'Saving...' : 'Save Supplier'}
               </button>
             </div>
