@@ -4,13 +4,19 @@ import { createServerClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url)
+  const { searchParams } = new URL(request.url)
+  // Behind Render's proxy request.url is the internal host (localhost:10000).
+  // Use the forwarded public host instead.
+  const fwdHost  = request.headers.get('x-forwarded-host') || request.headers.get('host')
+  const fwdProto = request.headers.get('x-forwarded-proto') || 'https'
+  const origin = process.env.NEXT_PUBLIC_SITE_URL
+    || (fwdHost && !fwdHost.startsWith('localhost') ? `${fwdProto}://${fwdHost}` : new URL(request.url).origin)
   const code     = searchParams.get('code')
   const next     = searchParams.get('next') ?? '/dashboard'
   const errorParam = searchParams.get('error')
 
   if (errorParam) {
-    return NextResponse.redirect(`${origin}/auth/error?message=${errorParam}`)
+    return NextResponse.redirect(`${origin}/auth/login?error=${encodeURIComponent(errorParam)}`)
   }
 
   if (code) {
@@ -52,5 +58,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/auth/error?message=Could not authenticate`)
+  return NextResponse.redirect(`${origin}/auth/login?error=auth_failed`)
 }
