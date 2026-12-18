@@ -24,6 +24,8 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
 
   const isAuthPage = request.nextUrl.pathname.startsWith('/auth')
+  // Machine-to-machine cron endpoints authenticate with their own bearer secret.
+  if (request.nextUrl.pathname.startsWith('/api/cron/')) return supabaseResponse
 
   if (!user && !isAuthPage) {
     const url = request.nextUrl.clone()
