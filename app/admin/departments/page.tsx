@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/browser'
 
-const DEFAULT_DEPARTMENTS = ['IT','Finance','HR','GatewayOps','Compliance','FinOps','RevOps','Customer Success','Legal','Marketing','Sales','Admin']
+import { DEFAULT_DEPARTMENTS } from '@/lib/departments'
 
 export default function DepartmentsPage() {
   const [departments, setDepartments] = useState<string[]>([])
@@ -10,60 +10,51 @@ export default function DepartmentsPage() {
   const [showForm, setShowForm] = useState(false)
   const [newDept, setNewDept] = useState('')
   const [saving, setSaving] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
 
   const supabase = createClient()
 
   useEffect(() => { loadDepartments() }, [])
 
+  // Departments belong to the entity currently selected in the sidebar.
+  async function activeCompany(): Promise<string> {
+    const saved = localStorage.getItem('activeCompanyId')
+    if (saved) return saved
+    const { data: { user } } = await supabase.auth.getUser()
+    const { data } = await supabase.from('company_members').select('company_id').eq('user_id', user?.id || '').eq('is_active', true)
+    return data?.[0]?.company_id || ''
+  }
+
   async function loadDepartments() {
     setLoading(true)
-    const { data } = await supabase
-      .from('departments')
-      .select('name')
-      .order('name')
-
-    if (data && data.length > 0) {
-      setDepartments(data.map((d: any) => d.name))
-    } else {
-      setDepartments(DEFAULT_DEPARTMENTS)
-    }
+    const cid = await activeCompany()
+    const { data, error } = await supabase.from('po_departments').select('name').eq('company_id', cid).order('name')
+    if (error) { setErrorMsg('Could not load departments: ' + error.message); setDepartments(DEFAULT_DEPARTMENTS) }
+    else { setErrorMsg(''); setDepartments((data || []).map((d: any) => d.name)) }
     setLoading(false)
   }
 
   async function handleAdd() {
-    if (!newDept.trim()) return
+    const name = newDept.trim()
+    if (!name) return
     setSaving(true)
-
-    const { error } = await supabase
-      .from('departments')
-      .insert({ name: newDept.trim() })
-
+    const cid = await activeCompany()
+    const { error } = await supabase.from('po_departments').insert({ company_id: cid, name })
     if (error) {
-      if (!departments.includes(newDept.trim())) {
-        setDepartments([...departments, newDept.trim()].sort())
-      }
+      alert(error.code === '23505' ? `"${name}" already exists.` : 'Could not add department: ' + error.message)
     } else {
+      setNewDept(''); setShowForm(false)
       await loadDepartments()
     }
-
-    setNewDept('')
-    setShowForm(false)
     setSaving(false)
   }
 
   async function handleDelete(name: string) {
     if (!confirm(`Remove department "${name}"?`)) return
-
-    const { error } = await supabase
-      .from('departments')
-      .delete()
-      .eq('name', name)
-
-    if (error) {
-      setDepartments(departments.filter(d => d !== name))
-    } else {
-      await loadDepartments()
-    }
+    const cid = await activeCompany()
+    const { error } = await supabase.from('po_departments').delete().eq('company_id', cid).eq('name', name)
+    if (error) alert('Could not remove department: ' + error.message)
+    else await loadDepartments()
   }
 
   const deptColors = ['#9B72F5','#3B82F6','#10B981','#F59E0B','#EF4444','#8B5CF6','#06B6D4','#EC4899','#14B8A6','#F97316','#84CC16','#6366F1']
@@ -75,7 +66,8 @@ export default function DepartmentsPage() {
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'24px' }}>
         <div>
           <h1 style={{ fontSize:'24px', fontWeight:'600', marginBottom:'4px' }}>Departments</h1>
-          <p style={{ color:'#666', fontSize:'14px', margin:0 }}>{departments.length} departments configured</p>
+          <p style={{ color:'#666', fontSize:'14px', margin:0 }}>{departments.length} departments configured for the selected entity</p>
+          {errorMsg && <p style={{ color:'#dc2626', fontSize:'13px', margin:'6px 0 0' }}>{errorMsg}</p>}
         </div>
         <button
           onClick={() => setShowForm(true)}

@@ -2,8 +2,8 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/browser'
 import { logAction } from '@/lib/audit'
+import { DEFAULT_DEPARTMENTS, loadDepartmentNames } from '@/lib/departments'
 
-const DEPARTMENTS = ['IT','Finance','HR','GatewayOps','Compliance','FinOps','RevOps','Customer Success','Legal','Marketing','Sales','Admin']
 const CURRENCIES = ['INR','SGD','AED','USD','EUR','GBP','MYR','HKD']
 
 export default function RequestsPage() {
@@ -41,6 +41,8 @@ export default function RequestsPage() {
   })
 
   const supabase = createClient()
+  const [deptList, setDeptList] = useState<string[]>(DEFAULT_DEPARTMENTS)
+  useEffect(() => { loadDepartmentNames(supabase).then(setDeptList) }, [])
   useEffect(() => { init() }, [])
 
   async function init() {
@@ -948,7 +950,7 @@ export default function RequestsPage() {
                   </div>
                   <div><label style={lbl}>Department</label>
                     <select style={inp} value={editForm.department} onChange={e => setEditForm({...editForm, department:e.target.value})}>
-                      {['IT','Finance','HR','GatewayOps','Compliance','FinOps','RevOps','Customer Success','Legal','Marketing','Sales','Admin'].map(d => <option key={d}>{d}</option>)}
+                      {deptList.map(d => <option key={d}>{d}</option>)}
                     </select>
                   </div>
                   <div><label style={lbl}>Invoice Ref</label><input style={inp} value={editForm.invoice_ref||''} onChange={e => setEditForm({...editForm, invoice_ref:e.target.value})}/></div>
@@ -1069,7 +1071,7 @@ export default function RequestsPage() {
                 <label style={lbl}>Department *</label>
                 <select style={inp} value={form.department} onChange={e => setForm({...form, department:e.target.value})}>
                   <option value="">Select department...</option>
-                  {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+                  {deptList.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
               <div style={{ position:'relative' }}>

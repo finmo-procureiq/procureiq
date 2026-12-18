@@ -16,8 +16,7 @@ const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
   ADMIN:   { bg: '#1f2937', color: '#f9fafb' },
 }
 
-const DEPARTMENTS = ['IT','Finance','HR','GatewayOps','Compliance','FinOps','RevOps',
-  'Customer Success','Legal','Marketing','Sales','Admin']
+import { DEFAULT_DEPARTMENTS, loadDepartmentNames } from '@/lib/departments'
 
 export default function UsersPage() {
   const [users, setUsers] = useState<any[]>([])
@@ -38,6 +37,8 @@ export default function UsersPage() {
   })
 
   const supabase = createClient()
+  const [deptList, setDeptList] = useState<string[]>(DEFAULT_DEPARTMENTS)
+  useEffect(() => { loadDepartmentNames(supabase).then(setDeptList) }, [])
   useEffect(() => { init() }, [])
 
   async function init() {
@@ -348,7 +349,7 @@ export default function UsersPage() {
                 <label style={lbl}>Department</label>
                 <select style={inp} value={addForm.department} onChange={e => setAddForm({ ...addForm, department: e.target.value })}>
                   <option value="">Select department...</option>
-                  {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+                  {deptList.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
               <div>
@@ -397,7 +398,7 @@ export default function UsersPage() {
                 <label style={lbl}>Department</label>
                 <select style={inp} value={editForm.department} onChange={e => setEditForm({ ...editForm, department: e.target.value })}>
                   <option value="">Select department...</option>
-                  {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+                  {deptList.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
               <div>
