@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/browser'
+import { logAction } from '@/lib/audit'
 
 const DEPARTMENTS = ['IT','Finance','HR','GatewayOps','Compliance','FinOps','RevOps','Customer Success','Legal','Marketing','Sales','Admin']
 const CURRENCIES = ['INR','SGD','AED','USD','EUR','GBP','MYR','HKD']
@@ -22,7 +23,7 @@ export default function RequestsPage() {
   const [attachments, setAttachments] = useState<File[]>([])
   const [uploading, setUploading] = useState(false)
   const [approvalHistory, setApprovalHistory] = useState<any[]>([])
-  const [poAttachments, setPoAttachments] = useState<{ name: string; url: string }[]>([])
+  const [poAttachments, setPoAttachments] = useState<{ name: string; path: string }[]>([])
   const [poComments, setPoComments] = useState<any[]>([])
   const [commentText, setCommentText] = useState('')
   const [postingComment, setPostingComment] = useState(false)
@@ -170,16 +171,23 @@ export default function RequestsPage() {
         .list(`purchase_orders/${poId}`, { limit: 50 })
       if (error || !data) { setPoAttachments([]); return }
       const files = data.filter(f => f.name !== '.emptyFolderPlaceholder')
-      const withUrls = files.map(f => {
-        const { data: urlData } = supabase.storage
-          .from('attachments')
-          .getPublicUrl(`purchase_orders/${poId}/${f.name}`)
-        // Strip timestamp prefix for display
-        const displayName = f.name.replace(/^\d+_/, '')
-        return { name: displayName, url: urlData.publicUrl }
-      })
+      const withUrls = files.map(f => ({
+        // Strip timestamp prefix for display; keep the storage path so a fresh link is made on click
+        name: f.name.replace(/^\d+_/, ''),
+        path: `purchase_orders/${poId}/${f.name}`,
+      }))
       setPoAttachments(withUrls)
     } catch { setPoAttachments([]) }
+  }
+
+  // Make a fresh 60-minute link at the moment of the click, so a modal left open
+  // for hours never gives an expired link.
+  async function openAttachment(path: string) {
+    const w = window.open('', '_blank')   // open synchronously so the browser doesn't block it
+    const { data, error } = await supabase.storage.from('attachments').createSignedUrl(path, 3600)
+    const url = data?.signedUrl || supabase.storage.from('attachments').getPublicUrl(path).data.publicUrl
+    if (w) { w.location.href = url } else { window.location.href = url }
+    if (error) console.warn('signed url failed, used public url:', error.message)
   }
 
   async function loadComments(poId: string) {
@@ -214,6 +222,22 @@ export default function RequestsPage() {
     setPostingComment(false)
   }
 
+  // Compliance trail for recall / void / edit-recall (previously not recorded).
+  async function auditPO(action: 'RECALL' | 'VOID', po: any, fromStatus: string) {
+    try {
+      const { data: { user: u } } = await supabase.auth.getUser()
+      if (!u) return
+      const { data: prof } = await supabase.from('user_profiles').select('full_name, email').eq('id', u.id).single()
+      await logAction({
+        company_id: po.company_id, user_id: u.id,
+        user_name: (prof as any)?.full_name || u.email || 'Unknown', user_email: (prof as any)?.email || u.email || '',
+        action, entity_type: 'purchase_order', entity_id: po.id, entity_ref: po.po_number,
+        old_values: { status: fromStatus }, new_values: { title: po.title, status: action === 'VOID' ? 'cancelled' : 'draft' },
+        severity: action === 'VOID' ? 'warning' : 'info',
+      })
+    } catch { /* audit failure must not block the action */ }
+  }
+
   async function handleRecall(po: any) {
     if (!confirm(`Recall "${po.title}"? It will be moved back to Draft so you can edit and resubmit.`)) return
     setActioning(true)
@@ -228,6 +252,7 @@ export default function RequestsPage() {
       await supabase.from('purchase_orders')
         .update({ status: 'draft', current_level: '0' })
         .eq('id', po.id)
+      await auditPO('RECALL', po, po.status)
       setSelectedOrder(null)
       setApprovalHistory([])
       if (entityId) await loadAll(entityId)
@@ -247,6 +272,7 @@ export default function RequestsPage() {
       await supabase.from('purchase_orders')
         .update({ status: 'cancelled' })
         .eq('id', po.id)
+      await auditPO('VOID', po, po.status)
       setSelectedOrder(null)
       setApprovalHistory([])
       if (entityId) await loadAll(entityId)
@@ -846,7 +872,7 @@ export default function RequestsPage() {
                 <div style={{ fontSize:'11px', color:'#9ca3af', marginBottom:'8px', fontWeight:'600', letterSpacing:'0.5px' }}>ATTACHMENTS</div>
                 <div style={{ display:'flex', flexDirection:'column', gap:'6px' }}>
                   {poAttachments.map((att, i) => (
-                    <a key={i} href={att.url} target="_blank" rel="noopener noreferrer"
+                    <a key={i} href="#" onClick={e => { e.preventDefault(); openAttachment(att.path) }}
                       style={{ display:'flex', alignItems:'center', gap:'8px', padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:'8px', textDecoration:'none', color:'#374151', fontSize:'13px' }}
                       onMouseEnter={e => (e.currentTarget.style.background='#f0f4ff')}
                       onMouseLeave={e => (e.currentTarget.style.background='#f8fafc')}>
@@ -960,6 +986,7 @@ export default function RequestsPage() {
                         await supabase.from('purchase_orders')
                           .update({ status: 'draft', current_level: '0' })
                           .eq('id', selectedOrder.id)
+                        await auditPO('RECALL', selectedOrder, selectedOrder.status)
                         setSelectedOrder((o: any) => ({ ...o, status: 'draft' }))
                         setEditMode(true)
                         setEditForm({ title:selectedOrder.title, description:selectedOrder.description||'', amount:String(selectedOrder.amount), currency:selectedOrder.currency||'INR', department:selectedOrder.department||'', justification:selectedOrder.justification||'', invoice_ref:selectedOrder.invoice_ref||'', supplier_id:selectedOrder.supplier_id||'' })

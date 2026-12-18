@@ -13,7 +13,7 @@ export async function sendEmail({ to, subject, html }: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: 'onboarding@resend.dev',
+        from: process.env.EMAIL_FROM || 'onboarding@resend.dev',
         to: recipients,
         subject,
         html,

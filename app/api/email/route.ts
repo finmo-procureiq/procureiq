@@ -6,17 +6,35 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
+// Sender is configurable. Until a company domain is verified in Resend, keep the default
+// (onboarding@resend.dev) — Resend only delivers that sender to the Resend account owner.
+// After verifying a domain, set EMAIL_FROM in Render, e.g.  ProcureIQ <notifications@yourdomain.com>
+export const EMAIL_FROM = process.env.EMAIL_FROM || 'onboarding@resend.dev'
+
+const failures: { to: string; error: string }[] = []
+
 async function sendEmail(to: string, subject: string, html: string) {
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ from: 'onboarding@resend.dev', to: [to], subject, html }),
-  })
-  const result = await res.json()
-  console.log('Resend response for', to, ':', JSON.stringify(result))
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from: EMAIL_FROM, to: [to], subject, html }),
+    })
+    const result = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      const msg = result?.message || result?.error || `HTTP ${res.status}`
+      console.error('EMAIL FAILED for', to, ':', msg)
+      failures.push({ to, error: String(msg) })
+    } else {
+      console.log('Email sent to', to, JSON.stringify(result))
+    }
+  } catch (e: any) {
+    console.error('EMAIL ERROR for', to, ':', e?.message)
+    failures.push({ to, error: e?.message || 'network error' })
+  }
 }
 
 // Get emails of users with a specific role in a company
@@ -61,6 +79,7 @@ function levelToRole(level: string): string {
 export async function POST(req: NextRequest) {
   const body = await req.json()
   const { type, data } = body
+  failures.length = 0
 
   console.log('Email API called:', type, JSON.stringify(data).slice(0, 200))
 
@@ -181,7 +200,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: failures.length === 0, failed: failures })
   } catch(e: any) {
     console.error('Email API error:', e)
     return NextResponse.json({ error: e.message }, { status: 500 })

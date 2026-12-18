@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/browser'
+import { logAction } from '@/lib/audit'
 
 export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState<any[]>([])
@@ -11,6 +12,9 @@ export default function SuppliersPage() {
   const [entityFilter, setEntityFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
   const [formEntityId, setFormEntityId] = useState<string>('')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [userId, setUserId] = useState<string>('')
+  const [userRoles, setUserRoles] = useState<string[]>([])
   const [form, setForm] = useState({
     name: '', contact_email: '', contact_phone: '', gstin: '',
     bank_name: '', bank_account: '', bank_ifsc: '', address: '', description: '',
@@ -38,6 +42,11 @@ export default function SuppliersPage() {
         setCompanies(userCompanies)
         setFormEntityId(userCompanies[0].id)
       }
+      const { data: { user } } = await supabase.auth.getUser()
+      setUserId(user?.id || '')
+      const activeId = localStorage.getItem('activeCompanyId') || ''
+      const rr = await fetch('/api/companies/my-role?companyId=' + activeId).then(r => r.json()).catch(() => ({}))
+      setUserRoles(Array.isArray(rr?.roles) ? rr.roles : [])
       await loadSuppliers()
     } catch (e) {
       console.error('init error:', e)
@@ -49,13 +58,87 @@ export default function SuppliersPage() {
     try {
       const { data } = await supabase
         .from('suppliers')
-        .select('id, name, contact_email, contact_phone, gstin, bank_name, bank_account, bank_ifsc, address, description, payment_terms, category, status, created_at, company_id')
+        .select('id, name, contact_email, contact_phone, gstin, bank_name, bank_account, bank_ifsc, address, description, payment_terms, category, status, created_at, company_id, created_by')
         .order('name')
       setSuppliers(data || [])
     } catch (e) {
       console.error('loadSuppliers error:', e)
       setSuppliers([])
     }
+  }
+
+  // Approvers/admins can manage any supplier; makers only their own pending ones (matches database rules).
+  const isApproverRole = userRoles.some(r => ['ADMIN','L1','L2','L3','FINANCE'].includes(r))
+  const canEdit = (sup: any) => isApproverRole || (sup.created_by === userId && sup.status === 'pending')
+
+  const emptyForm = { name:'', contact_email:'', contact_phone:'', gstin:'', bank_name:'', bank_account:'', bank_ifsc:'', address:'', description:'', payment_terms:'30', category:'', status:'approved' }
+
+  function openAdd() {
+    setEditingId(null)
+    setForm(emptyForm)
+    setShowForm(true)
+  }
+
+  function openEdit(sup: any) {
+    setEditingId(sup.id)
+    setFormEntityId(sup.company_id)
+    setForm({
+      name: sup.name || '', contact_email: sup.contact_email || '', contact_phone: sup.contact_phone || '',
+      gstin: sup.gstin || '', bank_name: sup.bank_name || '', bank_account: sup.bank_account || '',
+      bank_ifsc: sup.bank_ifsc || '', address: sup.address || '', description: sup.description || '',
+      payment_terms: String(sup.payment_terms ?? 30), category: sup.category || '', status: sup.status || 'approved',
+    })
+    setShowForm(true)
+  }
+
+  async function handleUpdate() {
+    if (!editingId || !form.name) return
+    if (!form.description.trim()) { alert('Please add a brief description of the services this supplier provides.'); return }
+    setSaving(true)
+    try {
+      const old = suppliers.find(x => x.id === editingId)
+      const changes: Record<string, any> = {
+        name: form.name,
+        contact_email: form.contact_email || null,
+        contact_phone: form.contact_phone || null,
+        gstin: form.gstin || null,
+        bank_name: form.bank_name || null,
+        bank_account: form.bank_account || null,
+        bank_ifsc: form.bank_ifsc || null,
+        address: form.address || null,
+        description: form.description.trim(),
+        payment_terms: parseInt(form.payment_terms) || 30,
+        category: form.category || null,
+      }
+      const { data, error } = await supabase.from('suppliers').update(changes).eq('id', editingId).select('id')
+      if (error) { alert('Error updating supplier: ' + error.message); setSaving(false); return }
+      if (!data || data.length === 0) { alert('You do not have permission to edit this supplier.'); setSaving(false); return }
+
+      // Audit trail: record what changed (bank changes flagged as a warning)
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user && old) {
+          const diffOld: Record<string, any> = {}, diffNew: Record<string, any> = {}
+          for (const k of Object.keys(changes)) {
+            if ((old[k] ?? null) !== (changes[k] ?? null)) { diffOld[k] = old[k] ?? null; diffNew[k] = changes[k] }
+          }
+          if (Object.keys(diffNew).length) {
+            const bankChanged = ['bank_name','bank_account','bank_ifsc'].some(k => k in diffNew)
+            const { data: prof } = await supabase.from('user_profiles').select('full_name, email').eq('id', user.id).single()
+            await logAction({
+              company_id: old.company_id, user_id: user.id,
+              user_name: (prof as any)?.full_name || user.email || 'Unknown', user_email: (prof as any)?.email || user.email || '',
+              action: 'UPDATE', entity_type: 'supplier', entity_id: editingId, entity_ref: old.name,
+              old_values: diffOld, new_values: diffNew, severity: bankChanged ? 'warning' : 'info',
+            })
+          }
+        }
+      } catch { /* audit failure must not block the edit */ }
+
+      setShowForm(false); setEditingId(null); setForm(emptyForm)
+      await loadSuppliers()
+    } catch (e: any) { alert('Error updating supplier: ' + e.message) }
+    setSaving(false)
   }
 
   async function handleSave() {
@@ -188,7 +271,7 @@ export default function SuppliersPage() {
             style={{ padding:'9px 16px', border:'1px solid #e5e7eb', borderRadius:'8px', background:'#fff', fontSize:'14px', fontWeight:'500', cursor:'pointer', color:'#374151' }}>
             ⬇ PDF
           </button>
-          <button onClick={() => setShowForm(true)}
+          <button onClick={openAdd}
             style={{ background:'#9B72F5', color:'#fff', border:'none', borderRadius:'8px', padding:'10px 18px', fontSize:'14px', fontWeight:'500', cursor:'pointer' }}>
             + Add Supplier
           </button>
@@ -225,7 +308,7 @@ export default function SuppliersPage() {
             {search ? 'Try a different name or category' : 'Add your first supplier to get started'}
           </p>
           {!search && (
-            <button onClick={() => setShowForm(true)}
+            <button onClick={openAdd}
               style={{ background:'#9B72F5', color:'#fff', border:'none', borderRadius:'8px', padding:'10px 20px', fontSize:'14px', fontWeight:'500', cursor:'pointer' }}>
               + Add Supplier
             </button>
@@ -272,6 +355,9 @@ export default function SuppliersPage() {
                     </td>
                     <td style={{ padding:'12px 16px', color:'#6b7280', fontSize:'13px' }}>Net {s.payment_terms} days</td>
                     <td style={{ padding:'12px 16px' }}>
+                      {!isApproverRole ? (
+                        <span style={{ padding:'4px 8px', borderRadius:'6px', fontSize:'12px', fontWeight:'600', textTransform:'capitalize', background:(statusColor[s.status]||'#6b7280')+'15', color:statusColor[s.status]||'#6b7280' }}>{s.status}</span>
+                      ) : (
                       <select value={s.status} onChange={e => updateStatus(s.id, e.target.value)}
                         style={{ padding:'4px 8px', borderRadius:'6px', border:'1px solid #e5e7eb', fontSize:'12px', fontFamily:'sans-serif', cursor:'pointer',
                           background:(statusColor[s.status]||'#6b7280')+'15', color:statusColor[s.status]||'#6b7280', fontWeight:'600' }}>
@@ -280,12 +366,23 @@ export default function SuppliersPage() {
                         <option value="rejected">Rejected</option>
                         <option value="blacklisted">Blacklisted</option>
                       </select>
+                      )}
                     </td>
                     <td style={{ padding:'12px 16px' }}>
-                      <button onClick={() => { if (confirm(`Remove ${s.name}?`)) updateStatus(s.id, 'blacklisted') }}
-                        style={{ fontSize:'12px', padding:'4px 10px', border:'1px solid #fecaca', borderRadius:'6px', background:'#fff', color:'#dc2626', cursor:'pointer' }}>
-                        Remove
-                      </button>
+                      <div style={{ display:'flex', gap:'6px' }}>
+                        {canEdit(s) && (
+                          <button onClick={() => openEdit(s)}
+                            style={{ fontSize:'12px', padding:'4px 10px', border:'1px solid #c4b5fd', borderRadius:'6px', background:'#fff', color:'#7c3aed', cursor:'pointer' }}>
+                            Edit
+                          </button>
+                        )}
+                        {isApproverRole && (
+                          <button onClick={() => { if (confirm(`Remove ${s.name}?`)) updateStatus(s.id, 'blacklisted') }}
+                            style={{ fontSize:'12px', padding:'4px 10px', border:'1px solid #fecaca', borderRadius:'6px', background:'#fff', color:'#dc2626', cursor:'pointer' }}>
+                            Remove
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 )
@@ -300,14 +397,14 @@ export default function SuppliersPage() {
         <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.5)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:999 }}>
           <div style={{ background:'#fff', borderRadius:'16px', width:'580px', maxWidth:'94vw', padding:'28px', maxHeight:'90vh', overflowY:'auto' }}>
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'20px' }}>
-              <h2 style={{ fontSize:'18px', fontWeight:'600', margin:0 }}>Add New Supplier</h2>
-              <button onClick={() => setShowForm(false)} style={{ background:'none', border:'none', fontSize:'20px', cursor:'pointer', color:'#6b7280' }}>✕</button>
+              <h2 style={{ fontSize:'18px', fontWeight:'600', margin:0 }}>{editingId ? 'Edit Supplier' : 'Add New Supplier'}</h2>
+              <button onClick={() => { setShowForm(false); setEditingId(null) }} style={{ background:'none', border:'none', fontSize:'20px', cursor:'pointer', color:'#6b7280' }}>✕</button>
             </div>
 
             {companies.length > 0 && (
               <div style={{ marginBottom:'14px' }}>
                 <label style={lbl}>Entity *</label>
-                <select style={inp} value={formEntityId} onChange={e => setFormEntityId(e.target.value)}>
+                <select style={inp} value={formEntityId} disabled={!!editingId} onChange={e => setFormEntityId(e.target.value)}>
                   {companies.map(c => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
                 </select>
               </div>
@@ -374,14 +471,14 @@ export default function SuppliersPage() {
             </div>
 
             <div style={{ display:'flex', gap:'10px', marginTop:'24px', justifyContent:'flex-end' }}>
-              <button onClick={() => setShowForm(false)}
+              <button onClick={() => { setShowForm(false); setEditingId(null) }}
                 style={{ padding:'9px 18px', border:'1px solid #e5e7eb', borderRadius:'8px', background:'#fff', fontSize:'14px', cursor:'pointer' }}>
                 Cancel
               </button>
-              <button onClick={handleSave} disabled={saving || !form.name || !form.description.trim()}
+              <button onClick={editingId ? handleUpdate : handleSave} disabled={saving || !form.name || !form.description.trim()}
                 style={{ padding:'9px 18px', border:'none', borderRadius:'8px', fontSize:'14px', fontWeight:'500', cursor:'pointer', color:'#fff',
                   background: (!form.name || !form.description.trim()) ? '#c4b5fd' : '#9B72F5', opacity: saving ? 0.7 : 1 }}>
-                {saving ? 'Saving...' : 'Save Supplier'}
+                {saving ? 'Saving...' : (editingId ? 'Save Changes' : 'Save Supplier')}
               </button>
             </div>
           </div>

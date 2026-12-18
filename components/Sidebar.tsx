@@ -119,8 +119,9 @@ export default function Sidebar() {
         {can('/approvals') && <NavLink href="/approvals" label="Approvals" pathname={pathname} />}
         {can('/rejections') && <NavLink href="/rejections" label="Rejections" pathname={pathname} />}
 
-        {any('/payments','/reports','/analytics') && <SectionLabel label="FINANCE" />}
+        {any('/payments','/ap-aging','/reports','/analytics') && <SectionLabel label="FINANCE" />}
         {can('/payments') && <NavLink href="/payments" label="Payments" pathname={pathname} />}
+        {can('/ap-aging') && <NavLink href="/ap-aging" label="AP Aging" pathname={pathname} />}
         {can('/reports') && <NavLink href="/reports" label="Reports" pathname={pathname} />}
         {can('/analytics') && <NavLink href="/analytics" label="Analytics" pathname={pathname} />}
 

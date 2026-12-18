@@ -19,6 +19,7 @@ const actionLabel: Record<string, string> = {
   SUBMIT: '📤 Submitted',
   CREATE: '📝 Created',
   RECALL: '↩ Recalled',
+  VOID: '🚫 Voided',
   MARK_PAID: '💰 Marked Paid',
   ESCALATE: '⬆ Escalated',
 }
@@ -63,12 +64,17 @@ export default function NotificationBell() {
         .from('audit_log')
         .select('id, action, entity_ref, new_values, created_at, company_id, user_id')
         .in('company_id', companyIds)
-        .in('action', ['APPROVE','REJECT','SUBMIT','MARK_PAID','ESCALATE','RECALL'])
+        .in('action', ['APPROVE','REJECT','SUBMIT','MARK_PAID','ESCALATE','RECALL','VOID'])
         .eq('entity_type', 'purchase_order')
         .order('created_at', { ascending: false })
         .limit(20)
 
-      const readIds: string[] = JSON.parse(localStorage.getItem('notif_read') || '[]')
+      // Read state lives in the database so it follows the user across devices.
+      // (localStorage is kept only as a fallback if the table is not available.)
+      let readIds: string[] = []
+      const { data: reads, error: readErr } = await supabase.from('notification_reads').select('audit_id').eq('user_id', user.id)
+      if (!readErr) readIds = (reads || []).map((r: any) => r.audit_id)
+      else { try { readIds = JSON.parse(localStorage.getItem('notif_read') || '[]') } catch {} }
 
       const notifs: Notification[] = (logs || []).map((l: any) => ({
         id: l.id,
@@ -85,17 +91,27 @@ export default function NotificationBell() {
     } catch { /* silent */ }
   }
 
+  async function persistRead(ids: string[]) {
+    if (!ids.length) return
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+      const { error } = await supabase.from('notification_reads')
+        .upsert(ids.map(id => ({ user_id: user.id, audit_id: id })), { onConflict: 'user_id,audit_id', ignoreDuplicates: true })
+      if (error) { try { localStorage.setItem('notif_read', JSON.stringify(notifications.map(n => n.id))) } catch {} }
+    } catch { /* silent */ }
+  }
+
   function markAllRead() {
-    const ids = notifications.map(n => n.id)
-    try { localStorage.setItem('notif_read', JSON.stringify(ids)) } catch {}
+    persistRead(notifications.filter(n => !n.read).map(n => n.id))
     setNotifications(n => n.map(x => ({ ...x, read: true })))
     setUnread(0)
   }
 
   function handleClick(n: Notification) {
-    // Mark this one read
-    const ids = notifications.map(x => x.id)
-    try { localStorage.setItem('notif_read', JSON.stringify(ids)) } catch {}
+    if (!n.read) persistRead([n.id])
+    setNotifications(list => list.map(x => x.id === n.id ? { ...x, read: true } : x))
+    setUnread(u => Math.max(0, u - (n.read ? 0 : 1)))
     setOpen(false)
     router.push(n.href)
   }

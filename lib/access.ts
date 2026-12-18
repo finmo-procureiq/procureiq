@@ -13,6 +13,7 @@ export const ROUTE_ACCESS: Record<string, readonly string[]> = {
   '/approvals':         APPROVERS,
   '/rejections':        ALL,
   '/payments':          ['FINANCE', 'ADMIN'],
+  '/ap-aging':          ['FINANCE', 'ADMIN', 'L3'],
   '/reports':           APPROVERS,
   '/analytics':         APPROVERS,
   '/audit':             ['FINANCE', 'ADMIN'],

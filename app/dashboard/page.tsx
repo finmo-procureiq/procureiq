@@ -19,10 +19,17 @@ export default function DashboardPage() {
   const [modal, setModal] = useState<null|'suppliers'|'approvals'|'spend'|'overdue'>(null)
   const [modalData, setModalData] = useState<any[]>([])
   const [userEntityIds, setUserEntityIds] = useState<string[]>([])
+  const [canReview, setCanReview] = useState(false)
 
   const supabase = createClient()
 
   useEffect(() => { init() }, [])
+  useEffect(() => {
+    fetch('/api/companies/my-role?companyId=' + (localStorage.getItem('activeCompanyId') || ''))
+      .then(r => r.json())
+      .then(d => setCanReview((d?.roles || []).some((r: string) => ['ADMIN','L1','L2','L3','FINANCE'].includes(r))))
+      .catch(() => {})
+  }, [])
 
   async function init() {
     // Load all companies from API (bypasses RLS)
@@ -320,7 +327,7 @@ export default function DashboardPage() {
         <div style={{ background:'#fff', border:'1px solid #e5e7eb', borderRadius:'12px', overflow:'hidden' }}>
           <div style={{ padding:'16px 20px', borderBottom:'1px solid #f3f4f6', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
             <h2 style={{ fontSize:'15px', fontWeight:'600', margin:0 }}>Pending Approvals</h2>
-            <a href="/approvals" style={{ fontSize:'12px', color:'#7c3aed', textDecoration:'none' }}>Review →</a>
+            {canReview && <a href="/approvals" style={{ fontSize:'12px', color:'#7c3aed', textDecoration:'none' }}>Review →</a>}
           </div>
           {loading ? (
             <div style={{ padding:'32px', textAlign:'center', color:'#9ca3af', fontSize:'14px' }}>Loading...</div>
