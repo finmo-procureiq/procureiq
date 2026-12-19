@@ -390,6 +390,7 @@ export default function RequestsPage() {
   async function handleSubmit() {
     const submitEntityId = formEntityId || entityId
     if (!form.title || !form.amount || !form.department || !submitEntityId || !user) return
+    if (!form.supplier_id) { alert('Please select a supplier. A supplier is needed so the request can be paid after approval.'); return }
     setSaving(true)
 
     try {
@@ -1108,7 +1109,7 @@ export default function RequestsPage() {
                 </select>
               </div>
               <div style={{ position:'relative' }}>
-                <label style={lbl}>Supplier (optional)</label>
+                <label style={lbl}>Supplier *</label>
                 <input
                   style={inp}
                   placeholder={formSuppliers.length === 0 ? 'No suppliers yet — create one first' : 'Search supplier...'}
