@@ -25,9 +25,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'entity and company_id are required' }, { status: 400 })
   }
 
-  // Permission check
-  const { data: permsData } = await supabase.rpc('fn_my_permissions', { p_company_id: company_id })
-  const perms = permsData || {}
+  // Permission check — based on the roles stored in company_members.roles (same source as the rest of the app)
+  const { data: member } = await supabase
+    .from('company_members').select('roles')
+    .eq('user_id', user.id).eq('company_id', company_id).eq('is_active', true).maybeSingle()
+  const roles: string[] = Array.isArray(member?.roles) ? member!.roles : []
+  const perms = {
+    can_view_reports: roles.some(r => ['ADMIN', 'FINANCE', 'L1', 'L2', 'L3'].includes(r)),
+    can_export_audit: roles.some(r => ['ADMIN', 'FINANCE'].includes(r)),
+  }
 
   if (entity === 'audit' && !perms.can_export_audit) {
     return NextResponse.json({ error: 'Insufficient permissions to export audit log' }, { status: 403 })
