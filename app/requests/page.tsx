@@ -433,10 +433,13 @@ export default function RequestsPage() {
 
       // 4. Upload attachments to Supabase storage if any
       if (attachments.length > 0) {
+        const failedUploads: string[] = []
         for (const file of attachments) {
           const filePath = `purchase_orders/${po.id}/${Date.now()}_${file.name}`
-          await supabase.storage.from('attachments').upload(filePath, file, { upsert: true })
+          const { error: upErr } = await supabase.storage.from('attachments').upload(filePath, file, { upsert: true })
+          if (upErr) failedUploads.push(`${file.name} (${upErr.message})`)
         }
+        if (failedUploads.length) alert('Request saved, but these attachments could not be uploaded:\n' + failedUploads.join('\n'))
       }
 
       setShowForm(false)
