@@ -128,6 +128,11 @@ export async function pushBill(svc: any, companyId: string, entityCode: string, 
   }
   if (!contactId) throw new Error('Could not find or create the supplier in Xero')
 
+  // Xero treats a bill with the same supplier + number as an UPDATE of the existing one, so stop if it is already there.
+  const invNo = (b.invoiceRef || b.poNumber).replace(/"/g, '')
+  const dup = await xfetch(tok, tenant, '/api.xro/2.0/Invoices?where=' + encodeURIComponent(`Type=="ACCPAY" AND Contact.ContactID==Guid("${contactId}") AND InvoiceNumber=="${invNo}"`)).catch(() => null)
+  const ex = dup?.Invoices?.[0]
+  if (ex) throw new Error(`Xero already has a bill numbered ${ex.InvoiceNumber} for ${b.supplierName} (status ${ex.Status}${ex.AmountPaid ? ', ' + ex.AmountPaid + ' paid' : ''}). Not pushed, to avoid changing it. If it is the same bill, no push is needed; otherwise change the invoice number on the request.`)
   const total = Number(b.amount || 0) + Number(b.taxAmount || 0)
   const accountCode = b.accountCode || accountCodeFor(entityCode)
   const mk = (taxType?: string) => JSON.stringify({ Invoices: [{
