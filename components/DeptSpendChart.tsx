@@ -60,7 +60,7 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
       const from = range(period, offset - 5).start
       const { data } = await supabase.from('purchase_orders')
         .select('amount, currency, department, cost_center, company_id, final_action_at, supplier:suppliers(name)')
-        .in('company_id', companyIds).in('status', ['approved', 'paid'])
+        .in('company_id', companyIds).eq('status', 'approved')
         .gte('final_action_at', from.toISOString()).lt('final_action_at', cur.end.toISOString()).limit(10000)
       if (cancelled) return
       setRows(data || []); setLoading(false)
@@ -129,7 +129,7 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
     const note = mode === GROUP ? `Consolidated in ${REPORT_CCY} at indicative rates: ${Object.entries(fx).filter(([k]) => currencies.includes(k) && k !== REPORT_CCY).map(([k, v]) => `1 ${k} = ${v} ${REPORT_CCY}`).join(', ')}` : `Currency: ${shownCcy}`
     const s1 = p.addSlide()
     s1.addText(title, { x: 0.5, y: 0.3, w: 12, h: 0.6, fontSize: 26, bold: true, color: '1c1917' })
-    s1.addText(`Approved & paid requests by approval date · generated ${new Date().toLocaleDateString('en-GB')}`, { x: 0.5, y: 0.9, w: 12, h: 0.35, fontSize: 12, color: '6b7280' })
+    s1.addText(`Approved requests by approval date · generated ${new Date().toLocaleDateString('en-GB')}`, { x: 0.5, y: 0.9, w: 12, h: 0.35, fontSize: 12, color: '6b7280' })
     s1.addText(`${shownCcy} ${Math.round(total).toLocaleString()}`, { x: 0.5, y: 1.4, w: 5, h: 0.7, fontSize: 32, bold: true, color: '2563eb' })
     s1.addText(delta === null ? 'No previous-period data' : `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% vs ${prev.label}`, { x: 0.5, y: 2.1, w: 5, h: 0.4, fontSize: 14, color: delta !== null && delta > 0 ? 'dc2626' : '16a34a' })
     const top = byDept.slice(0, 10)
@@ -162,7 +162,7 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:'10px', marginBottom:'12px' }}>
         <div>
           <h2 style={{ fontSize:'15px', fontWeight:600, margin:0 }}>Spend Analysis · {scopeLabel}</h2>
-          <div style={{ fontSize:'12px', color:'#6b7280', marginTop:'2px' }}>Approved &amp; paid requests, by approval date</div>
+          <div style={{ fontSize:'12px', color:'#6b7280', marginTop:'2px' }}>Approved requests (including those already paid), by approval date</div>
         </div>
         <div style={{ display:'flex', gap:'6px', flexWrap:'wrap' }}>
           {PERIODS.map(p => <button key={p.key} style={btn(period === p.key)} onClick={() => { setPeriod(p.key); setOffset(0) }}>{p.label}</button>)}
