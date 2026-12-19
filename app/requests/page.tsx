@@ -13,6 +13,7 @@ export default function RequestsPage() {
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [user, setUser] = useState<any>(null)
+  const [adminCompanyIds, setAdminCompanyIds] = useState<string[]>([])
   const [entityId, setEntityId] = useState<string | null>(null)
   const [entityCode, setEntityCode] = useState<string>('')
   const [companies, setCompanies] = useState<any[]>([])
@@ -42,6 +43,13 @@ export default function RequestsPage() {
 
   const supabase = createClient()
   const [deptList, setDeptList] = useState<string[]>(DEFAULT_DEPARTMENTS)
+  // Companies where the signed-in user is an Admin (Admin can void approved, unpaid requests)
+  useEffect(() => {
+    if (!user) return
+    supabase.from('company_members').select('company_id, roles').eq('user_id', user.id).eq('is_active', true)
+      .then(({ data }: any) => setAdminCompanyIds((data || []).filter((m: any) => Array.isArray(m.roles) && m.roles.includes('ADMIN')).map((m: any) => m.company_id)))
+  }, [user])
+
   useEffect(() => { loadDepartmentNames(supabase).then(setDeptList) }, [])
   useEffect(() => { init() }, [])
 
@@ -264,6 +272,10 @@ export default function RequestsPage() {
 
   async function handleVoid(po: any) {
     if (!confirm(`Void "${po.title}"? This cannot be undone.`)) return
+    if (po.status === 'approved') {
+      const { data: paid } = await supabase.from('payments').select('id, status').eq('po_id', po.id).neq('status', 'cancelled')
+      if (paid && paid.length) { alert('This request already has a payment recorded. Cancel the payment first, then void the request.'); return }
+    }
     setActioning(true)
     try {
       await supabase.from('approval_requests')
@@ -1018,6 +1030,13 @@ export default function RequestsPage() {
                     ✕ Void
                   </button>
                 </div>
+              )}
+              {selectedOrder.status === 'approved' && !editMode && adminCompanyIds.includes(selectedOrder.company_id) && (
+                <button onClick={() => handleVoid(selectedOrder)} disabled={actioning}
+                  title="Admin only: voids an approved request that has not been paid"
+                  style={{ padding:'7px 14px', border:'1px solid #fecaca', borderRadius:'7px', background:'#fff', color:'#dc2626', fontSize:'13px', fontWeight:'500', cursor:'pointer' }}>
+                  ✕ Void (Admin)
+                </button>
               )}
               <div style={{ marginLeft:'auto', display:'flex', gap:'8px' }}>
                 <button onClick={() => generatePDF(selectedOrder, approvalHistory)}
