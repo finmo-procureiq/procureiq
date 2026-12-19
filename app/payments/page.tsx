@@ -100,6 +100,21 @@ export default function PaymentsPage() {
     setPushModal((m: any) => m && ({ ...m, loading: false, accounts: d.accounts || [], attachments: d.attachments || [], error: d.error || (r.ok ? '' : 'Could not load Xero details'), account: (d.accounts || []).some((a: any) => a.code === m.account) ? m.account : '' }))
   }
 
+  async function attachBill(files: FileList | null) {
+    const m = pushModal; if (!m || !files || !files.length) return
+    setPushModal({ ...m, uploading: true })
+    const failed: string[] = []
+    for (const f of Array.from(files)) {
+      if (f.size > 20 * 1024 * 1024) { failed.push(f.name + ' (over 20 MB)'); continue }
+      const safe = f.name.replace(/[^A-Za-z0-9._ -]/g, '_')
+      const { error } = await supabase.storage.from('attachments').upload(`purchase_orders/${m.poId}/${Date.now()}_${safe}`, f, { upsert: true })
+      if (error) failed.push(`${f.name} (${error.message})`)
+    }
+    const d = await fetch('/api/erp/xero/prepare?po_id=' + m.poId).then(r => r.json()).catch(() => ({}))
+    setPushModal((x: any) => x && ({ ...x, uploading: false, attachments: d.attachments || x.attachments }))
+    if (failed.length) alert('Could not upload:\n' + failed.join('\n'))
+  }
+
   async function confirmPush() {
     const m = pushModal; if (!m || !m.account) return
     setPushing(m.poId)
@@ -534,8 +549,12 @@ export default function PaymentsPage() {
               <label style={{ display:'block', fontSize:'13px', marginBottom:'4px' }}><input type="radio" checked={pushModal.mode === 'AUTHORISED'} onChange={() => setPushModal({ ...pushModal, mode: 'AUTHORISED' })} /> Approved bill, awaiting payment (goes straight to the ledger)</label>
               <label style={{ display:'block', fontSize:'13px' }}><input type="radio" checked={pushModal.mode === 'DRAFT'} onChange={() => setPushModal({ ...pushModal, mode: 'DRAFT' })} /> Draft bill (review and approve inside Xero)</label>
               <div style={{ fontSize:'12px', fontWeight:600, margin:'14px 0 6px' }}>Documents to attach ({pushModal.attachments.length})</div>
+              <label style={{ display:'inline-block', margin:'0 0 8px', fontSize:'12px', padding:'5px 10px', border:'1px solid #d1d5db', borderRadius:'6px', cursor:'pointer', color:'#374151' }}>
+                {pushModal.uploading ? 'Uploading…' : '＋ Attach bill / invoice'}
+                <input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.csv" style={{ display:'none' }} disabled={!!pushModal.uploading} onChange={e => { attachBill(e.target.files); e.target.value = '' }} />
+              </label>
               {pushModal.attachments.length === 0
-                ? <div style={{ fontSize:'12px', color:'#b91c1c' }}>No invoice or bill is attached to this request in ProcureIQ. Attach the supplier invoice to the request first, then push.</div>
+                ? <div style={{ fontSize:'12px', color:'#b91c1c' }}>No invoice or bill is attached to this request in ProcureIQ. Use “Attach bill / invoice” above to add it.</div>
                 : <ul style={{ margin:0, paddingLeft:'18px', fontSize:'12px', color:'#374151' }}>{pushModal.attachments.map((f: any) => <li key={f.name}>{f.name}</li>)}</ul>}
             </>)}
             <div style={{ display:'flex', justifyContent:'flex-end', gap:'8px', marginTop:'18px' }}>
