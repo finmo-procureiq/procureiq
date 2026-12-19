@@ -1,3 +1,4 @@
+import { keepXeroAlive } from '@/lib/xero'
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import { createServiceClient } from '@/lib/supabase/server'
@@ -94,7 +95,8 @@ async function run(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, thresholdHours: hours, openOverdue: steps.size, escalated, emailed, emailErrors })
+  const xeroRefreshed = await keepXeroAlive(svc).catch(() => 0)
+  return NextResponse.json({ ok: true, thresholdHours: hours, openOverdue: steps.size, escalated, emailed, emailErrors, xeroRefreshed })
 }
 
 export const GET = run

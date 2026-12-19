@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
-import { pushBill, xeroConfigured } from '@/lib/xero'
+import { pushBill, xeroAppConfigured } from '@/lib/xero'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,17 +10,31 @@ async function who() {
   return user ? { supabase, user } : null
 }
 
-// GET: which of the user's entities have Xero configured (so the UI only shows the button when it can work)
+// GET: Xero connection status per entity the user belongs to (Finance/Admin see push availability, Admin sees connect state)
 export async function GET() {
   const a = await who()
   if (!a) return NextResponse.json({ error: 'Unauthenticated' }, { status: 401 })
   const svc = createServiceClient()
   const { data: mem } = await svc.from('company_members').select('company_id, roles').eq('user_id', a.user.id).eq('is_active', true)
   const ids = (mem || []).filter((m: any) => (m.roles || []).some((r: string) => ['FINANCE', 'ADMIN'].includes(r))).map((m: any) => m.company_id)
-  const { data: cos } = ids.length ? await svc.from('companies').select('id, code').in('id', ids) : { data: [] as any[] }
-  const configured: Record<string, boolean> = {}
-  ;(cos || []).forEach((c: any) => { configured[c.id] = xeroConfigured(c.code) })
-  return NextResponse.json({ configured })
+  const { data: conns } = ids.length ? await svc.from('erp_connections').select('company_id, tenant_name, updated_at').eq('provider', 'xero').in('company_id', ids) : { data: [] as any[] }
+  const configured: Record<string, boolean> = {}; const tenants: Record<string, string> = {}
+  ;(conns || []).forEach((c: any) => { configured[c.company_id] = true; tenants[c.company_id] = c.tenant_name || 'Xero organisation' })
+  return NextResponse.json({ appConfigured: xeroAppConfigured(), configured, tenants })
+}
+
+// DELETE ?company_id=: Admin disconnects an entity from Xero (removes the stored tokens)
+export async function DELETE(req: NextRequest) {
+  const a = await who()
+  if (!a) return NextResponse.json({ error: 'Unauthenticated' }, { status: 401 })
+  const cid = new URL(req.url).searchParams.get('company_id')
+  if (!cid) return NextResponse.json({ error: 'company_id required' }, { status: 400 })
+  const svc = createServiceClient()
+  const { data: m } = await svc.from('company_members').select('roles').eq('user_id', a.user.id).eq('company_id', cid).eq('is_active', true).maybeSingle()
+  if (!(m?.roles || []).includes('ADMIN')) return NextResponse.json({ error: 'Admin only' }, { status: 403 })
+  await svc.from('erp_connections').delete().eq('company_id', cid).eq('provider', 'xero')
+  await svc.from('audit_log').insert({ company_id: cid, user_id: a.user.id, user_name: a.user.email, user_email: a.user.email, action: 'ERP_DISCONNECT', entity_type: 'company', entity_id: cid, entity_ref: 'xero', new_values: { provider: 'xero' }, severity: 'warning' })
+  return NextResponse.json({ ok: true })
 }
 
 // POST { poId }: push one approved request to Xero as a draft bill
@@ -42,14 +56,15 @@ export async function POST(req: NextRequest) {
   if (po.erp_status === 'pushed') return NextResponse.json({ error: 'Already pushed to Xero', billId: po.erp_bill_id }, { status: 409 })
 
   const { data: co } = await svc.from('companies').select('code').eq('id', po.company_id).maybeSingle()
-  if (!co || !xeroConfigured(co.code)) return NextResponse.json({ error: `Xero is not connected for ${co?.code || 'this entity'} yet` }, { status: 400 })
+  if (!co) return NextResponse.json({ error: 'Entity not found' }, { status: 404 })
+  if (!xeroAppConfigured()) return NextResponse.json({ error: 'Xero app credentials are not set on the server yet' }, { status: 400 })
 
   const sup: any = Array.isArray(po.supplier) ? po.supplier[0] : po.supplier
   const date = (po.final_action_at || new Date().toISOString()).slice(0, 10)
   const due = po.required_by || new Date(new Date(date).getTime() + 30 * 86400000).toISOString().slice(0, 10)
   try {
-    const r = await pushBill(co.code, {
-      poId: po.id, poNumber: po.po_number, title: po.title, description: po.description, department: po.department,
+    const r = await pushBill(svc, po.company_id, co.code, {
+      poId: po.id, poNumber: po.po_number, title: po.title, department: po.department,
       supplierName: sup?.name || 'Unknown supplier', supplierEmail: sup?.contact_email, supplierTaxNo: sup?.gstin,
       amount: Number(po.amount), taxAmount: Number(po.tax_amount || 0), currency: po.currency, date, dueDate: due, invoiceRef: po.invoice_ref || undefined,
     })

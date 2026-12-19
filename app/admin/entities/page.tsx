@@ -6,6 +6,8 @@ const colors = ['#9B72F5', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'
 
 export default function EntitiesPage() {
   const [entities, setEntities] = useState<any[]>([])
+  const [xero, setXero] = useState<{ appConfigured: boolean; configured: Record<string, boolean>; tenants: Record<string, string> }>({ appConfigured: false, configured: {}, tenants: {} })
+  const [xeroMsg, setXeroMsg] = useState('')
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -52,6 +54,18 @@ export default function EntitiesPage() {
   const inp: React.CSSProperties = { width: '100%', padding: '8px 11px', border: '1px solid #d1d5db', borderRadius: '8px', fontSize: '13px', outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit' }
   const lbl: React.CSSProperties = { display: 'block', fontSize: '12px', fontWeight: 500, color: '#6b7280', marginBottom: '4px' }
 
+  useEffect(() => {
+    fetch('/api/erp/xero').then(r => r.json()).then(d => setXero({ appConfigured: !!d.appConfigured, configured: d.configured || {}, tenants: d.tenants || {} })).catch(() => {})
+    const r = new URLSearchParams(window.location.search).get('xero')
+    const msgs: Record<string, string> = { connected: 'Xero connected.', denied: 'Xero connection was cancelled.', failed: 'Could not complete the Xero connection. Please try again.', badstate: 'The Xero connection link expired. Please start again.', noorg: 'No Xero organisation was selected. Please try again and tick an organisation.', noapp: 'Xero app credentials are not set on the server yet.', forbidden: 'Only an Admin can connect Xero.' }
+    if (r) setXeroMsg(msgs[r] || '')
+  }, [])
+  async function disconnectXero(id: string) {
+    if (!confirm('Disconnect this entity from Xero? Bills already pushed stay in Xero.')) return
+    await fetch('/api/erp/xero?company_id=' + id, { method: 'DELETE' })
+    setXero(x => { const c = { ...x.configured }; delete c[id]; return { ...x, configured: c } })
+  }
+
   return (
     <div style={{ fontFamily: 'sans-serif', padding: 32, maxWidth: 1100, margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
@@ -67,6 +81,7 @@ export default function EntitiesPage() {
         </button>
       </div>
 
+      {xeroMsg && <div style={{ background: '#ecfeff', border: '1px solid #a5f3fc', color: '#155e75', padding: '10px 14px', borderRadius: 8, fontSize: 13, marginBottom: 16 }}>{xeroMsg}</div>}
       {loading ? (
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>Loading entities…</div>
       ) : (
@@ -96,6 +111,16 @@ export default function EntitiesPage() {
                 {e.currency && (
                   <span style={{ padding: '3px 8px', borderRadius: 6, background: '#eff6ff', color: '#1d4ed8', fontWeight: 600 }}>{e.currency}</span>
                 )}
+              </div>
+              <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f3f4f6', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ color: '#6b7280' }}>Xero:</span>
+                {xero.configured[e.id] ? (<>
+                  <span style={{ color: '#0e7490', fontWeight: 600 }}>✓ {xero.tenants[e.id]}</span>
+                  <a href={`/api/erp/xero/connect?company_id=${e.id}`} style={{ color: '#6b7280' }}>Reconnect</a>
+                  <button onClick={() => disconnectXero(e.id)} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 12, padding: 0 }}>Disconnect</button>
+                </>) : xero.appConfigured ? (
+                  <a href={`/api/erp/xero/connect?company_id=${e.id}`} style={{ padding: '4px 10px', border: '1px solid #13b5ea', borderRadius: 6, color: '#0e7490', textDecoration: 'none', fontWeight: 500 }}>Connect Xero</a>
+                ) : <span style={{ color: '#9ca3af' }}>not set up yet</span>}
               </div>
             </div>
           ))}

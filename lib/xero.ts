@@ -1,31 +1,62 @@
-// Minimal Xero Accounting API client for pushing approved requests as supplier bills (ACCPAY).
-// Uses a Xero "Custom Connection" per entity (client-credentials grant, single Xero organisation).
-// Credentials come ONLY from environment variables, never the database:
-//   XERO_<ENTITYCODE>_CLIENT_ID, XERO_<ENTITYCODE>_CLIENT_SECRET   e.g. XERO_FTSG_CLIENT_ID
-//   XERO_<ENTITYCODE>_ACCOUNT_CODE (optional default expense account code for the bill line)
+// Xero client for pushing approved requests as draft supplier bills (ACCPAY).
+// OAuth 2.0 authorisation-code flow: an Admin connects each entity's Xero organisation once.
+// App credentials come ONLY from env: XERO_CLIENT_ID, XERO_CLIENT_SECRET (and optional XERO_ACCOUNT_CODE_<ENTITYCODE>).
+// Per-entity tokens live encrypted in public.erp_connections.
+import { encrypt, decrypt } from './erpcrypto'
+
 const TOKEN_URL = 'https://identity.xero.com/connect/token'
+const AUTH_URL = 'https://login.xero.com/identity/connect/authorize'
 const API = 'https://api.xero.com'
+// Granular scopes (apps created on/after 2 March 2026 cannot use accounting.transactions)
+export const XERO_SCOPES = 'offline_access accounting.invoices accounting.contacts accounting.attachments'
 
-export function xeroEnv(code: string) {
-  const k = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-  return {
-    clientId: process.env[`XERO_${k}_CLIENT_ID`] || '',
-    clientSecret: process.env[`XERO_${k}_CLIENT_SECRET`] || '',
-    accountCode: process.env[`XERO_${k}_ACCOUNT_CODE`] || '',
-  }
+export const xeroAppConfigured = () => !!(process.env.XERO_CLIENT_ID && process.env.XERO_CLIENT_SECRET)
+const basic = () => 'Basic ' + Buffer.from(`${process.env.XERO_CLIENT_ID}:${process.env.XERO_CLIENT_SECRET}`).toString('base64')
+export const accountCodeFor = (code: string) => process.env[`XERO_ACCOUNT_CODE_${(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')}`] || ''
+
+export function authorizeUrl(redirectUri: string, state: string) {
+  const q = new URLSearchParams({ response_type: 'code', client_id: process.env.XERO_CLIENT_ID || '', redirect_uri: redirectUri, scope: XERO_SCOPES, state })
+  return `${AUTH_URL}?${q.toString()}`
 }
-export function xeroConfigured(code: string) { const e = xeroEnv(code); return !!(e.clientId && e.clientSecret) }
 
-async function token(code: string): Promise<string> {
-  const { clientId, clientSecret } = xeroEnv(code)
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') },
-    body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'accounting.transactions accounting.contacts accounting.attachments' }),
-  })
+async function tokenCall(body: Record<string, string>) {
+  const res = await fetch(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: basic() }, body: new URLSearchParams(body) })
   const j: any = await res.json().catch(() => ({}))
-  if (!res.ok || !j.access_token) throw new Error(`Xero sign-in failed (${res.status}): ${j.error_description || j.error || 'check client id/secret and scopes'}`)
-  return j.access_token
+  if (!res.ok || !j.access_token) throw new Error(`Xero sign-in failed (${res.status}): ${j.error_description || j.error || 'unknown'}`)
+  return j as { access_token: string; refresh_token: string; expires_in: number }
+}
+export const exchangeCode = (code: string, redirectUri: string) => tokenCall({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
+
+export async function listConnections(accessToken: string): Promise<any[]> {
+  const r = await fetch(`${API}/connections`, { headers: { Authorization: `Bearer ${accessToken}` } })
+  return r.ok ? r.json() : []
+}
+
+// Returns a valid access token + tenant id for an entity, refreshing (and re-saving the rotated refresh token) when needed.
+export async function getAccess(svc: any, companyId: string): Promise<{ token: string; tenant: string }> {
+  const { data: c } = await svc.from('erp_connections').select('*').eq('company_id', companyId).eq('provider', 'xero').maybeSingle()
+  if (!c) throw new Error('Xero is not connected for this entity. An Admin can connect it on the Entities screen.')
+  if (c.access_token && c.expires_at && new Date(c.expires_at).getTime() - Date.now() > 60_000) return { token: decrypt(c.access_token), tenant: c.tenant_id }
+  let t
+  try { t = await tokenCall({ grant_type: 'refresh_token', refresh_token: decrypt(c.refresh_token) }) }
+  catch (e: any) { throw new Error('The Xero connection has expired or was revoked. An Admin needs to reconnect it. (' + e.message + ')') }
+  await svc.from('erp_connections').update({
+    refresh_token: encrypt(t.refresh_token), access_token: encrypt(t.access_token),
+    expires_at: new Date(Date.now() + t.expires_in * 1000).toISOString(), updated_at: new Date().toISOString(),
+  }).eq('company_id', companyId).eq('provider', 'xero')
+  return { token: t.access_token, tenant: c.tenant_id }
+}
+
+// Keeps refresh tokens alive (they lapse after 60 days unused). Called from the existing scheduled job.
+export async function keepXeroAlive(svc: any): Promise<number> {
+  if (!xeroAppConfigured()) return 0
+  const { data } = await svc.from('erp_connections').select('company_id, updated_at').eq('provider', 'xero')
+  let n = 0
+  for (const c of data || []) {
+    if (Date.now() - new Date(c.updated_at).getTime() < 10 * 86400000) continue
+    try { await getAccess(svc, c.company_id); await svc.from('erp_connections').update({ expires_at: new Date(0).toISOString() }).eq('company_id', c.company_id).eq('provider', 'xero'); n++ } catch {}
+  }
+  return n
 }
 
 async function xfetch(tok: string, tenant: string, path: string, init: RequestInit & { idem?: string } = {}) {
@@ -43,20 +74,15 @@ async function xfetch(tok: string, tenant: string, path: string, init: RequestIn
 }
 
 export type BillInput = {
-  poId: string; poNumber: string; title: string; description?: string; department?: string
+  poId: string; poNumber: string; title: string; department?: string
   supplierName: string; supplierEmail?: string; supplierTaxNo?: string
-  amount: number; taxAmount?: number; currency: string; dueDate: string; date: string
-  invoiceRef?: string
+  amount: number; taxAmount?: number; currency: string; dueDate: string; date: string; invoiceRef?: string
 }
 
-// Creates the bill as DRAFT so Finance reviews and approves it inside Xero. Returns Xero's InvoiceID.
-export async function pushBill(entityCode: string, b: BillInput): Promise<{ billId: string; number: string }> {
-  const tok = await token(entityCode)
-  const conns: any[] = await fetch(`${API}/connections`, { headers: { Authorization: `Bearer ${tok}` } }).then(r => r.json())
-  const tenant = conns?.[0]?.tenantId
-  if (!tenant) throw new Error('No Xero organisation is connected to this app')
+// Creates the bill as DRAFT so Finance reviews and approves it inside Xero.
+export async function pushBill(svc: any, companyId: string, entityCode: string, b: BillInput): Promise<{ billId: string; number: string }> {
+  const { token: tok, tenant } = await getAccess(svc, companyId)
 
-  // 1. Find or create the supplier contact
   const nm = b.supplierName.replace(/"/g, '')
   const found = await xfetch(tok, tenant, `/api.xro/2.0/Contacts?where=${encodeURIComponent(`Name=="${nm}"`)}`)
   let contactId: string | undefined = found?.Contacts?.[0]?.ContactID
@@ -68,9 +94,8 @@ export async function pushBill(entityCode: string, b: BillInput): Promise<{ bill
   }
   if (!contactId) throw new Error('Could not find or create the supplier in Xero')
 
-  // 2. Create the bill (ACCPAY) as DRAFT; idempotency key stops duplicates if a retry happens
   const total = Number(b.amount || 0) + Number(b.taxAmount || 0)
-  const { accountCode } = xeroEnv(entityCode)
+  const accountCode = accountCodeFor(entityCode)
   const inv = await xfetch(tok, tenant, '/api.xro/2.0/Invoices', {
     method: 'POST', idem: `procureiq-${b.poId}`,
     body: JSON.stringify({ Invoices: [{
