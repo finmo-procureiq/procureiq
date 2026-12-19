@@ -31,23 +31,25 @@ export default function LoginPage() {
   return (
     <>
       <style>{`
-        .main-content{margin-left:0 !important}
-        .lg-wrap{min-height:100vh;display:flex;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#f6f4fb}
-        .lg-brand{flex:1.1;position:relative;overflow:hidden;color:#fff;padding:56px 64px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(145deg,#2d1f47 0%,#3C2B5A 45%,#5b3fa0 100%)}
+        .main-content{margin-left:0 !important;min-height:0 !important}
+        html,body{overflow:hidden}
+        .lg-wrap{height:100vh;height:100dvh;overflow:hidden;display:flex;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#f6f4fb}
+        .lg-brand{flex:1.1;position:relative;overflow:hidden;color:#fff;padding:clamp(20px,5vh,56px) clamp(28px,4.5vw,64px);display:flex;flex-direction:column;justify-content:space-between;gap:12px;background:linear-gradient(145deg,#2d1f47 0%,#3C2B5A 45%,#5b3fa0 100%)}
         .lg-brand:before{content:'';position:absolute;width:520px;height:520px;border-radius:50%;right:-160px;top:-160px;background:radial-gradient(circle,rgba(155,114,245,.55),rgba(155,114,245,0) 70%)}
         .lg-brand:after{content:'';position:absolute;width:420px;height:420px;border-radius:50%;left:-140px;bottom:-140px;background:radial-gradient(circle,rgba(19,181,234,.28),rgba(19,181,234,0) 70%)}
         .lg-brand>*{position:relative;z-index:1}
         .lg-logo{font-size:30px;font-weight:700;letter-spacing:-.5px}
         .lg-logo span{color:#b794ff}
         .lg-sub{font-size:11px;letter-spacing:2px;text-transform:uppercase;opacity:.65;margin-top:2px}
-        .lg-h{font-size:38px;line-height:1.15;font-weight:700;letter-spacing:-.8px;margin:0 0 14px;max-width:460px}
-        .lg-p{font-size:16px;opacity:.8;max-width:440px;line-height:1.55;margin:0 0 34px}
-        .lg-f{display:flex;gap:14px;margin-bottom:18px;max-width:480px}
-        .lg-fi{flex:0 0 40px;height:40px;border-radius:12px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:18px}
+        .lg-h{font-size:clamp(24px,4.6vh,38px);line-height:1.15;font-weight:700;letter-spacing:-.8px;margin:0 0 clamp(6px,1.5vh,14px);max-width:460px}
+        .lg-p{font-size:clamp(13px,1.9vh,16px);opacity:.8;max-width:440px;line-height:1.5;margin:0 0 clamp(10px,3.5vh,34px)}
+        .lg-f{display:flex;gap:14px;margin-bottom:clamp(8px,2.2vh,18px);max-width:480px}
+        .lg-fi{flex:0 0 clamp(32px,4.6vh,40px);height:clamp(32px,4.6vh,40px);border-radius:12px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:18px}
         .lg-ft{font-weight:600;font-size:14.5px;margin-bottom:2px}
-        .lg-fx{font-size:13px;opacity:.72;line-height:1.45}
+        .lg-fx{font-size:clamp(11.5px,1.6vh,13px);opacity:.72;line-height:1.4}
+        @media (max-height:640px){.lg-fx{display:none}.lg-p{display:none}}
         .lg-foot{font-size:12px;opacity:.55}
-        .lg-form{flex:.9;display:flex;align-items:center;justify-content:center;padding:32px}
+        .lg-form{flex:.9;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
         .lg-card{width:100%;max-width:400px}
         .lg-mlogo{display:none;text-align:center;margin-bottom:28px;font-size:28px;font-weight:700;color:#3C2B5A}
         .lg-mlogo span{color:#9B72F5}
