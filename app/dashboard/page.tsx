@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/browser'
 import DeptSpendChart from '@/components/DeptSpendChart'
+import PayablesAgingChart from '@/components/PayablesAgingChart'
 
 export default function DashboardPage() {
   const [stats, setStats] = useState({
@@ -295,6 +296,8 @@ export default function DashboardPage() {
       </div>
 
       <DeptSpendChart companyIds={selectedCompanyId === 'all' ? userEntityIds : (selectedCompanyId ? [selectedCompanyId] : [])} companiesMap={companiesMap} />
+
+      <PayablesAgingChart companyIds={selectedCompanyId === 'all' ? userEntityIds : (selectedCompanyId ? [selectedCompanyId] : [])} companiesMap={companiesMap} />
 
       {/* Recent POs and Pending */}
       <div className="mobile-stack" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'16px' }}>

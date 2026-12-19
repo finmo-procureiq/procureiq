@@ -40,6 +40,11 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
   const [fx, setFx] = useState<Record<string, number>>(DEFAULT_FX)
   const [showFx, setShowFx] = useState(false)
 
+  useEffect(() => {
+    supabase.from('po_fx_rates').select('currency, rate').eq('reporting_currency', REPORT_CCY).then(({ data }: any) => {
+      if (data?.length) setFx(f => ({ ...f, ...Object.fromEntries(data.map((r: any) => [r.currency, Number(r.rate)])) }))
+    })
+  }, [])
   useEffect(() => { try { const s = localStorage.getItem('procureiq_fx'); if (s) setFx({ ...DEFAULT_FX, ...JSON.parse(s) }) } catch {} }, [])
   function saveFx(next: Record<string, number>) { setFx(next); try { localStorage.setItem('procureiq_fx', JSON.stringify(next)) } catch {} }
 
