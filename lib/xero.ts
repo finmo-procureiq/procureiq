@@ -96,15 +96,24 @@ export async function pushBill(svc: any, companyId: string, entityCode: string, 
 
   const total = Number(b.amount || 0) + Number(b.taxAmount || 0)
   const accountCode = accountCodeFor(entityCode)
-  const inv = await xfetch(tok, tenant, '/api.xro/2.0/Invoices', {
-    method: 'POST', idem: `procureiq-${b.poId}`,
-    body: JSON.stringify({ Invoices: [{
-      Type: 'ACCPAY', Status: 'DRAFT', Contact: { ContactID: contactId },
-      Date: b.date, DueDate: b.dueDate, InvoiceNumber: b.invoiceRef || b.poNumber, Reference: b.poNumber,
-      CurrencyCode: b.currency, LineAmountTypes: 'NoTax',
-      LineItems: [{ Description: [b.title, b.department ? `Dept: ${b.department}` : '', `ProcureIQ ${b.poNumber}`].filter(Boolean).join(' · '), Quantity: 1, UnitAmount: total, ...(accountCode ? { AccountCode: accountCode } : {}) }],
-    }] }),
-  })
+  const mk = (taxType?: string) => JSON.stringify({ Invoices: [{
+    Type: 'ACCPAY', Status: 'DRAFT', Contact: { ContactID: contactId },
+    Date: b.date, DueDate: b.dueDate, InvoiceNumber: b.invoiceRef || b.poNumber, Reference: b.poNumber,
+    CurrencyCode: b.currency, LineAmountTypes: 'NoTax',
+    LineItems: [{ Description: [b.title, b.department ? `Dept: ${b.department}` : '', `ProcureIQ ${b.poNumber}`].filter(Boolean).join(' · '), Quantity: 1, UnitAmount: total, ...(accountCode ? { AccountCode: accountCode } : {}), ...(taxType ? { TaxType: taxType } : {}) }],
+  }] })
+  let inv: any
+  try {
+    inv = await xfetch(tok, tenant, '/api.xro/2.0/Invoices', { method: 'POST', idem: `procureiq-${b.poId}`, body: mk() })
+  } catch (e: any) {
+    // Some regions (e.g. Australia) have no 'NONE' tax code: retry with the region's no-tax code.
+    if (!/TaxType/i.test(String(e?.message || e))) throw e
+    let last: any = e
+    for (const t of ['BASEXCLUDED', 'EXEMPTEXPENSES', 'INPUT']) {
+      try { inv = await xfetch(tok, tenant, '/api.xro/2.0/Invoices', { method: 'POST', idem: `procureiq-${b.poId}-${t}`, body: mk(t) }); last = null; break } catch (e2) { last = e2 }
+    }
+    if (last) throw last
+  }
   const created = inv?.Invoices?.[0]
   if (!created?.InvoiceID) throw new Error('Xero did not return a bill ID')
   return { billId: created.InvoiceID, number: created.InvoiceNumber }
