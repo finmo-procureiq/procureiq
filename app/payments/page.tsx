@@ -13,6 +13,9 @@ export default function PaymentsPage() {
   const [companyId, setCompanyId] = useState('')
   const [userId, setUserId] = useState('')
   const [dupWarning, setDupWarning] = useState<string|null>(null)
+  const [xeroOk, setXeroOk] = useState<Record<string, boolean>>({})
+  const [erpMap, setErpMap] = useState<Record<string, any>>({})
+  const [pushing, setPushing] = useState<string>('')
   const [payForm, setPayForm] = useState({ amount:'', method:'NEFT', ref:'', type:'full' })
   const [form, setForm] = useState({
     invoice_number:'', supplier_id:'', po_id:'',
@@ -74,11 +77,27 @@ export default function PaymentsPage() {
         isFromPO: true,
       }))
 
+    const poIds = Array.from(new Set([...(recorded || []).map((p: any) => p.po_id), ...autoItems.map((a: any) => a.po_id)].filter(Boolean)))
+    if (poIds.length) {
+      const { data: erp } = await supabase.from('purchase_orders').select('id, company_id, status, erp_status, erp_error').in('id', poIds)
+      const m: Record<string, any> = {}; (erp || []).forEach((r: any) => { m[r.id] = r }); setErpMap(m)
+    }
+    fetch('/api/erp/xero').then(r => r.json()).then(d => setXeroOk(d?.configured || {})).catch(() => {})
     if (filter === 'all' || filter === 'pending') {
       setPayments([...(recorded || []), ...autoItems])
     } else {
       setPayments(recorded || [])
     }
+  }
+
+  async function pushToXero(poId: string) {
+    if (!confirm('Push this approved request to Xero as a draft bill?')) return
+    setPushing(poId)
+    const r = await fetch('/api/erp/xero', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ poId }) })
+    const d = await r.json().catch(() => ({}))
+    setPushing('')
+    alert(r.ok ? `Pushed to Xero as draft bill ${d.number || ''}. Review and approve it in Xero.` : `Xero push failed: ${d.error || r.status}`)
+    loadAll()
   }
 
   async function loadSuppliers() {
@@ -315,6 +334,13 @@ export default function PaymentsPage() {
                       </button>
                     )}
                     {p.status === 'paid' && <span style={{ fontSize:'12px', color:'#16a34a' }}>✓ {p.paid_date}</span>}
+                    {p.po_id && erpMap[p.po_id]?.status === 'approved' && (erpMap[p.po_id]?.erp_status === 'pushed'
+                      ? <div style={{ fontSize:'11px', color:'#0e7490', marginTop:'4px' }}>✓ In Xero</div>
+                      : xeroOk[erpMap[p.po_id].company_id] && (
+                        <button disabled={pushing === p.po_id} onClick={() => pushToXero(p.po_id)} title={erpMap[p.po_id]?.erp_error || ''}
+                          style={{ display:'block', marginTop:'4px', fontSize:'11px', padding:'4px 10px', border:'1px solid #13b5ea', borderRadius:'6px', background:'#fff', color:'#0e7490', cursor:'pointer' }}>
+                          {pushing === p.po_id ? 'Pushing…' : erpMap[p.po_id]?.erp_status === 'failed' ? '↻ Retry Xero' : '→ Push to Xero'}
+                        </button>))}
                   </td>
                 </tr>
               )
