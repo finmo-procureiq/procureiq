@@ -110,6 +110,8 @@ export default function ApprovalsPage() {
         .eq('id', ar.document_id)
         .single()
       seenIds.add(ar.document_id)
+      // Skip requests that were voided, recalled or already finished (stale approval rows)
+      if (!po || !String((po as any).status).startsWith('pending')) continue
       pending.push({ ...ar, purchase_order: po })
     }
     // Merge delegated POs (skip any already in own queue)
@@ -121,6 +123,8 @@ export default function ApprovalsPage() {
         .eq('id', ar.document_id)
         .single()
       seenIds.add(ar.document_id)
+      // Skip requests that were voided, recalled or already finished (stale approval rows)
+      if (!po || !String((po as any).status).startsWith('pending')) continue
       pending.push({ ...ar, purchase_order: po })
     }
 
@@ -176,6 +180,16 @@ export default function ApprovalsPage() {
       const now = new Date().toISOString()
       const po = approvalRequest.purchase_order
       const poCompanyId = po.company_id
+
+      // Guard: the request may have been voided or recalled since this page loaded
+      const { data: freshPo } = await supabase.from('purchase_orders').select('status').eq('id', po.id).single()
+      if (!freshPo || !String((freshPo as any).status).startsWith('pending')) {
+        alert('This request is no longer awaiting approval (it may have been voided or recalled). The list will refresh.')
+        setActing(false)
+        setShowActionModal(null)
+        await loadAll(user.id)
+        return
+      }
 
       // 1. Mark ALL submitted rows at this level as approved/rejected (clears stale duplicates too)
       const updateData: any = {
