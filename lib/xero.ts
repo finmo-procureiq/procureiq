@@ -97,7 +97,7 @@ async function attach(tok: string, tenant: string, invoiceId: string, f: { name:
   const res = await fetch(`${API}/api.xro/2.0/Invoices/${invoiceId}/Attachments/${encodeURIComponent(f.name)}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${tok}`, 'xero-tenant-id': tenant, 'Content-Type': f.mime || 'application/octet-stream', 'Content-Length': String(f.bytes.length), Accept: 'application/json' },
-    body: f.bytes,
+    body: new Uint8Array(f.bytes),
   })
   if (!res.ok) throw new Error(`${f.name}: Xero ${res.status} ${(await res.text()).slice(0, 120)}`)
 }
