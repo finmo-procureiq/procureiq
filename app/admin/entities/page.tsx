@@ -72,6 +72,13 @@ export default function EntitiesPage() {
     setXero(x => ({ ...x, tenants: { ...x.tenants, [id]: d.name } }))
     setOrgPick(p => { const n = { ...p }; delete n[id]; return n })
   }
+  async function linkOrg(id: string, tenant_id: string) {
+    const r = await fetch('/api/erp/xero/orgs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id: id, tenant_id }) })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) { alert(d.error || 'Could not link organisation'); return }
+    setXero(x => ({ ...x, configured: { ...x.configured, [id]: true }, tenants: { ...x.tenants, [id]: d.name } }))
+    setOrgPick(p => { const n = { ...p }; delete n[id]; return n })
+  }
   async function disconnectXero(id: string) {
     if (!confirm('Disconnect this entity from Xero? Bills already pushed stay in Xero.')) return
     await fetch('/api/erp/xero?company_id=' + id, { method: 'DELETE' })
@@ -137,7 +144,16 @@ export default function EntitiesPage() {
                         {orgPick[e.id].orgs.map((o: any) => <option key={o.id} value={o.id} disabled={o.usedByOther}>{o.name}{o.usedByOther ? ' (used by another entity)' : ''}</option>)}
                       </select>)}
                 </>) : xero.appConfigured ? (
+                  <>
+                  {Object.keys(xero.configured).length > 0 && <button onClick={() => openOrgPicker(e.id)} style={{ padding: '4px 10px', border: '1px solid #13b5ea', borderRadius: 6, background: '#fff', color: '#0e7490', cursor: 'pointer', fontWeight: 500, fontSize: 12 }}>Link organisation</button>}
+                  {orgPick[e.id] && (orgPick[e.id].error
+                    ? <span style={{ color: '#b91c1c' }}>{orgPick[e.id].error}</span>
+                    : <select defaultValue="" onChange={ev => ev.target.value && linkOrg(e.id, ev.target.value)} style={{ fontSize: 12, padding: '3px 6px', border: '1px solid #d1d5db', borderRadius: 6 }}>
+                        <option value="">Choose organisation…</option>
+                        {orgPick[e.id].orgs.map((o: any) => <option key={o.id} value={o.id} disabled={o.usedByOther}>{o.name}{o.usedByOther ? ' (used by another entity)' : ''}</option>)}
+                      </select>)}
                   <a href={`/api/erp/xero/connect?company_id=${e.id}`} style={{ padding: '4px 10px', border: '1px solid #13b5ea', borderRadius: 6, color: '#0e7490', textDecoration: 'none', fontWeight: 500 }}>Connect Xero</a>
+                  </>
                 ) : <span style={{ color: '#9ca3af' }}>not set up yet</span>}
               </div>
             </div>

@@ -41,13 +41,20 @@ export async function getAccess(svc: any, companyId: string): Promise<{ token: s
   const { data: c } = await svc.from('erp_connections').select('*').eq('company_id', companyId).eq('provider', 'xero').maybeSingle()
   if (!c) throw new Error('Xero is not connected for this entity. An Admin can connect it on the Entities screen.')
   if (c.access_token && c.expires_at && new Date(c.expires_at).getTime() - Date.now() > 60_000) return { token: decrypt(c.access_token), tenant: c.tenant_id }
+  const oldRefresh = decrypt(c.refresh_token)
   let t
-  try { t = await tokenCall({ grant_type: 'refresh_token', refresh_token: decrypt(c.refresh_token) }) }
+  try { t = await tokenCall({ grant_type: 'refresh_token', refresh_token: oldRefresh }) }
   catch (e: any) { throw new Error('The Xero connection has expired or was revoked. An Admin needs to reconnect it. (' + e.message + ')') }
-  await svc.from('erp_connections').update({
-    refresh_token: encrypt(t.refresh_token), access_token: encrypt(t.access_token),
-    expires_at: new Date(Date.now() + t.expires_in * 1000).toISOString(), updated_at: new Date().toISOString(),
-  }).eq('company_id', companyId).eq('provider', 'xero')
+  // Entities that share one Xero login share one rotating refresh token: update every row holding the old one.
+  const { data: rows } = await svc.from('erp_connections').select('company_id, refresh_token').eq('provider', 'xero')
+  for (const r of rows || []) {
+    let same = r.company_id === companyId
+    if (!same) { try { same = decrypt(r.refresh_token) === oldRefresh } catch {} }
+    if (same) await svc.from('erp_connections').update({
+      refresh_token: encrypt(t.refresh_token), access_token: encrypt(t.access_token),
+      expires_at: new Date(Date.now() + t.expires_in * 1000).toISOString(), updated_at: new Date().toISOString(),
+    }).eq('company_id', r.company_id).eq('provider', 'xero')
+  }
   return { token: t.access_token, tenant: c.tenant_id }
 }
 
