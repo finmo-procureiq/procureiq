@@ -97,7 +97,7 @@ export default function PaymentsPage() {
     setPushModal({ poId, cid, loading: true, accounts: [], attachments: [], error: '', account: saved, mode: 'AUTHORISED', q: '' })
     const r = await fetch('/api/erp/xero/prepare?po_id=' + poId)
     const d = await r.json().catch(() => ({}))
-    setPushModal((m: any) => m && ({ ...m, loading: false, accounts: d.accounts || [], attachments: d.attachments || [], error: d.error || (r.ok ? '' : 'Could not load Xero details'), account: (d.accounts || []).some((a: any) => a.code === m.account) ? m.account : '' }))
+    setPushModal((m: any) => m && ({ ...m, loading: false, accounts: d.accounts || [], attachments: d.attachments || [], target: d.target || null, error: d.error || (r.ok ? '' : 'Could not load Xero details'), account: (d.accounts || []).some((a: any) => a.code === m.account) ? m.account : '' }))
   }
 
   async function attachBill(files: FileList | null) {
@@ -535,6 +535,7 @@ export default function PaymentsPage() {
           <div onClick={e => e.stopPropagation()} style={{ background:'#fff', borderRadius:'12px', padding:'20px', width:'100%', maxWidth:'520px', maxHeight:'90vh', overflow:'auto' }}>
             <div style={{ fontSize:'16px', fontWeight:600, marginBottom:'4px' }}>Push to Xero</div>
             <div style={{ fontSize:'12px', color:'#6b7280', marginBottom:'14px' }}>Choose the ledger account for this bill. The invoice documents from ProcureIQ are attached automatically.</div>
+            {pushModal.target && <div style={{ fontSize:'12px', background:'#ecfeff', border:'1px solid #a5f3fc', color:'#155e75', padding:'8px 10px', borderRadius:'8px', marginBottom:'12px' }}>Pushing to Xero organisation <b>{pushModal.target.organisation || '—'}</b> (entity: {pushModal.target.entity})</div>}
             {pushModal.loading ? <div style={{ fontSize:'13px', color:'#6b7280' }}>Loading chart of accounts from Xero…</div> : (<>
               {pushModal.error && <div style={{ fontSize:'12px', color:'#b91c1c', background:'#fef2f2', padding:'8px 10px', borderRadius:'8px', marginBottom:'10px' }}>{pushModal.error}</div>}
               <label style={{ fontSize:'12px', fontWeight:600 }}>Ledger account (Xero chart of accounts)</label>

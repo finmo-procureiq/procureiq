@@ -16,13 +16,16 @@ export async function GET(req: NextRequest) {
   if (!po) return NextResponse.json({ error: 'Request not found' }, { status: 404 })
   const { data: mem } = await svc.from('company_members').select('roles').eq('user_id', user.id).eq('company_id', po.company_id).eq('is_active', true).maybeSingle()
   if (!(mem?.roles || []).some((r: string) => ['FINANCE', 'ADMIN'].includes(r))) return NextResponse.json({ error: 'Only Finance or Admin' }, { status: 403 })
+  const { data: conn } = await svc.from('erp_connections').select('tenant_name').eq('company_id', po.company_id).eq('provider', 'xero').maybeSingle()
+  const { data: co } = await svc.from('companies').select('name').eq('id', po.company_id).maybeSingle()
+  const target = { entity: co?.name || '', organisation: conn?.tenant_name || '' }
   const attachments = (await loadPoAttachments(svc, poId, false).catch(() => [])).map(a => ({ name: a.name, size: a.size }))
   try {
     const accounts = await listAccounts(svc, po.company_id)
-    return NextResponse.json({ accounts, attachments })
+    return NextResponse.json({ accounts, attachments, target })
   } catch (e: any) {
     const m = String(e?.message || e)
     const needsReconnect = /403|scope|forbidden|unauthori/i.test(m)
-    return NextResponse.json({ accounts: [], attachments, error: needsReconnect ? 'Reconnect Xero for this entity (Admin → Entities → Reconnect) to load the chart of accounts.' : m.slice(0, 200) })
+    return NextResponse.json({ accounts: [], attachments, target, error: needsReconnect ? 'Reconnect Xero for this entity (Admin → Entities → Reconnect) to load the chart of accounts.' : m.slice(0, 200) })
   }
 }
