@@ -27,8 +27,12 @@ async function tokenCall(body: Record<string, string>) {
 }
 export const exchangeCode = (code: string, redirectUri: string) => tokenCall({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
 
-export async function listConnections(accessToken: string): Promise<any[]> {
-  const r = await fetch(`${API}/connections`, { headers: { Authorization: `Bearer ${accessToken}` } })
+// The id of the authorisation just completed (claim in the access token), so we only see the organisation picked in THAT consent.
+export function authEventId(accessToken: string): string {
+  try { return JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64').toString('utf8')).authentication_event_id || '' } catch { return '' }
+}
+export async function listConnections(accessToken: string, authEvent?: string): Promise<any[]> {
+  const r = await fetch(`${API}/connections${authEvent ? `?authEventId=${encodeURIComponent(authEvent)}` : ''}`, { headers: { Authorization: `Bearer ${accessToken}` } })
   return r.ok ? r.json() : []
 }
 

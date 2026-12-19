@@ -57,7 +57,7 @@ export default function EntitiesPage() {
   useEffect(() => {
     fetch('/api/erp/xero').then(r => r.json()).then(d => setXero({ appConfigured: !!d.appConfigured, configured: d.configured || {}, tenants: d.tenants || {} })).catch(() => {})
     const r = new URLSearchParams(window.location.search).get('xero')
-    const msgs: Record<string, string> = { connected: 'Xero connected.', denied: 'Xero connection was cancelled.', failed: 'Could not complete the Xero connection. Please try again.', badstate: 'The Xero connection link expired. Please start again.', noorg: 'No Xero organisation was selected. Please try again and tick an organisation.', noapp: 'Xero app credentials are not set on the server yet.', forbidden: 'Only an Admin can connect Xero.' }
+    const msgs: Record<string, string> = { connected: 'Xero connected.', denied: 'Xero connection was cancelled.', failed: 'Could not complete the Xero connection. Please try again.', badstate: 'The Xero connection link expired. Please start again.', noorg: 'No Xero organisation was selected. Please try again and tick an organisation.', noapp: 'Xero app credentials are not set on the server yet.', duplicate: 'That Xero organisation is already connected to another entity. Pick this entity\'s own organisation.', forbidden: 'Only an Admin can connect Xero.' }
     if (r) setXeroMsg(msgs[r] || '')
   }, [])
   async function disconnectXero(id: string) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
-import { exchangeCode, listConnections } from '@/lib/xero'
+import { exchangeCode, listConnections, authEventId } from '@/lib/xero'
 import { encrypt, verifyState } from '@/lib/erpcrypto'
 
 export const dynamic = 'force-dynamic'
@@ -21,11 +21,16 @@ export async function GET(req: NextRequest) {
 
   try {
     const t = await exchangeCode(code, `${base}/api/erp/xero/callback`)
-    const conns = await listConnections(t.access_token)
+    // Only the organisation(s) chosen in THIS authorisation; fall back to the most recently updated one.
+    let conns = await listConnections(t.access_token, authEventId(t.access_token))
+    if (!conns.length) conns = await listConnections(t.access_token)
     if (!conns.length) return done('noorg')
-    // Newest connection = the organisation just authorised
-    const c = [...conns].sort((a, b) => String(b.updatedDateUtc || b.createdDateUtc).localeCompare(String(a.updatedDateUtc || a.createdDateUtc)))[0]
+    if (conns.length > 1) conns = [...conns].sort((a, b) => String(b.updatedDateUtc || b.createdDateUtc).localeCompare(String(a.updatedDateUtc || a.createdDateUtc)))
+    const c = conns[0]
     const svc = createServiceClient()
+    // One Xero organisation must belong to exactly one entity
+    const { data: clash } = await svc.from('erp_connections').select('company_id').eq('provider', 'xero').eq('tenant_id', c.tenantId).neq('company_id', st.c).limit(1)
+    if (clash?.length) return done('duplicate')
     await svc.from('erp_connections').upsert({
       company_id: st.c, provider: 'xero', tenant_id: c.tenantId, tenant_name: c.tenantName || null,
       refresh_token: encrypt(t.refresh_token), access_token: encrypt(t.access_token),
