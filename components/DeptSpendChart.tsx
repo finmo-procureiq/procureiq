@@ -232,11 +232,12 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
             </BarChart></ResponsiveContainer>
           </div>
         ) : (
-          <div style={{ width:'100%', height: Math.max(160, barData.length * 38 + 30) }}>
-            <ResponsiveContainer><BarChart data={barData} layout="vertical" margin={{ left: 10, right: 70 }}>
-              <XAxis type="number" hide /><YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
+          <div style={{ width:'100%', height:340 }}>
+            <ResponsiveContainer><BarChart data={barData} margin={{ top: 24, right: 10, left: 0, bottom: 10 }}>
+              <XAxis dataKey="name" interval={0} angle={barData.length > 5 ? -25 : 0} textAnchor={barData.length > 5 ? 'end' : 'middle'} height={barData.length > 5 ? 70 : 30} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
+              <YAxis tickFormatter={v => fmt(Number(v))} tick={{ fontSize: 11 }} width={55} axisLine={false} tickLine={false} />
               <Tooltip formatter={(v: any) => [`${shownCcy} ${Math.round(Number(v)).toLocaleString()}`, 'Spend']} cursor={{ fill:'#f3f4f6' }} />
-              <Bar dataKey="amount" radius={[0,4,4,0]} label={{ position:'right', fontSize:11, formatter: (v: any) => fmt(Number(v)) }}>
+              <Bar dataKey="amount" radius={[4,4,0,0]} maxBarSize={70} label={{ position:'top', fontSize:11, formatter: (v: any) => fmt(Number(v)) }}>
                 {barData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
               </Bar>
             </BarChart></ResponsiveContainer>
