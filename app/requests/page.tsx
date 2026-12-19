@@ -396,7 +396,7 @@ export default function RequestsPage() {
           company_id: submitEntityId,
           po_number: poNumber,
           title: form.title,
-          description: form.description || null,
+          description: form.description || '',
           amount,
           currency: form.currency,
           supplier_id: form.supplier_id || null,
@@ -430,6 +430,17 @@ export default function RequestsPage() {
         const { error: arErr } = await supabase.from('approval_requests').insert(approvalRows)
         if (arErr) throw new Error('approval_requests insert failed: ' + arErr.message + ' | code: ' + arErr.code + ' | details: ' + arErr.details)
       }
+
+      // Audit entry so approvers' notification bell shows the new request
+      try {
+        const { data: prof } = await supabase.from('user_profiles').select('full_name, email').eq('id', user.id).single()
+        await logAction({
+          company_id: submitEntityId, user_id: user.id,
+          user_name: (prof as any)?.full_name || user.email || 'Unknown', user_email: (prof as any)?.email || user.email || '',
+          action: 'SUBMIT', entity_type: 'purchase_order', entity_id: po.id, entity_ref: po.po_number,
+          old_values: {}, new_values: { title: form.title, status: 'pending_l1' }, severity: 'info',
+        })
+      } catch { /* audit failure must not block submission */ }
 
       // 4. Upload attachments to Supabase storage if any
       if (attachments.length > 0) {
