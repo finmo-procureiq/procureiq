@@ -245,7 +245,7 @@ export default function DashboardPage() {
         {/* Entity filter */}
         <div style={{ display:'flex', alignItems:'center', gap:'8px', flexWrap:'wrap' }}>
           <span style={{ fontSize:'13px', color:'#6b7280', fontWeight:'500' }}>Entity:</span>
-          {[{id:'all',name:'All Entities',code:'ALL'}, ...companies].map(c => (
+          {[{id:'all',name:'All Entities',code:'Group (All)'}, ...companies].map(c => (
             <button key={c.id} onClick={() => { setSelectedCompanyId(c.id); loadData(c.id, dateFrom, dateTo) }}
               style={{ padding:'6px 14px', borderRadius:'20px', fontSize:'12px', fontWeight:'500', cursor:'pointer', border:'none',
                 background: selectedCompanyId === c.id ? '#7c3aed' : '#f3f4f6',
