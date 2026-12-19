@@ -8,6 +8,7 @@ export default function EntitiesPage() {
   const [entities, setEntities] = useState<any[]>([])
   const [xero, setXero] = useState<{ appConfigured: boolean; configured: Record<string, boolean>; tenants: Record<string, string> }>({ appConfigured: false, configured: {}, tenants: {} })
   const [xeroMsg, setXeroMsg] = useState('')
+  const [orgPick, setOrgPick] = useState<Record<string, { orgs: any[]; current: string; error?: string }>>({})
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -57,9 +58,20 @@ export default function EntitiesPage() {
   useEffect(() => {
     fetch('/api/erp/xero').then(r => r.json()).then(d => setXero({ appConfigured: !!d.appConfigured, configured: d.configured || {}, tenants: d.tenants || {} })).catch(() => {})
     const r = new URLSearchParams(window.location.search).get('xero')
-    const msgs: Record<string, string> = { connected: 'Xero connected.', denied: 'Xero connection was cancelled.', failed: 'Could not complete the Xero connection. Please try again.', badstate: 'The Xero connection link expired. Please start again.', noorg: 'No Xero organisation was selected. Please try again and tick an organisation.', noapp: 'Xero app credentials are not set on the server yet.', duplicate: 'That Xero organisation is already connected to another entity. Pick this entity\'s own organisation.', forbidden: 'Only an Admin can connect Xero.' }
+    const msgs: Record<string, string> = { connected: 'Xero connected.', denied: 'Xero connection was cancelled.', failed: 'Could not complete the Xero connection. Please try again.', badstate: 'The Xero connection link expired. Please start again.', noorg: 'No Xero organisation was selected. Please try again and tick an organisation.', noapp: 'Xero app credentials are not set on the server yet.', pick: 'Xero gave access to several organisations. Use "Change organisation" on each entity to choose its own one.', duplicate: 'That Xero organisation is already connected to another entity. Pick this entity\'s own organisation.', forbidden: 'Only an Admin can connect Xero.' }
     if (r) setXeroMsg(msgs[r] || '')
   }, [])
+  async function openOrgPicker(id: string) {
+    const d = await fetch('/api/erp/xero/orgs?company_id=' + id).then(r => r.json()).catch(() => ({ error: 'failed' }))
+    setOrgPick(p => ({ ...p, [id]: { orgs: d.orgs || [], current: d.current || '', error: d.error } }))
+  }
+  async function chooseOrg(id: string, tenant_id: string) {
+    const r = await fetch('/api/erp/xero/orgs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id: id, tenant_id }) })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) { alert(d.error || 'Could not change organisation'); return }
+    setXero(x => ({ ...x, tenants: { ...x.tenants, [id]: d.name } }))
+    setOrgPick(p => { const n = { ...p }; delete n[id]; return n })
+  }
   async function disconnectXero(id: string) {
     if (!confirm('Disconnect this entity from Xero? Bills already pushed stay in Xero.')) return
     await fetch('/api/erp/xero?company_id=' + id, { method: 'DELETE' })
@@ -116,8 +128,14 @@ export default function EntitiesPage() {
                 <span style={{ color: '#6b7280' }}>Xero:</span>
                 {xero.configured[e.id] ? (<>
                   <span style={{ color: '#0e7490', fontWeight: 600 }}>✓ {xero.tenants[e.id]}</span>
+                  <button onClick={() => openOrgPicker(e.id)} style={{ background: 'none', border: 'none', color: '#0e7490', cursor: 'pointer', fontSize: 12, padding: 0 }}>Change organisation</button>
                   <a href={`/api/erp/xero/connect?company_id=${e.id}`} style={{ color: '#6b7280' }}>Reconnect</a>
                   <button onClick={() => disconnectXero(e.id)} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 12, padding: 0 }}>Disconnect</button>
+                  {orgPick[e.id] && (orgPick[e.id].error
+                    ? <span style={{ color: '#b91c1c' }}>{orgPick[e.id].error}</span>
+                    : <select value={orgPick[e.id].current} onChange={ev => chooseOrg(e.id, ev.target.value)} style={{ fontSize: 12, padding: '3px 6px', border: '1px solid #d1d5db', borderRadius: 6 }}>
+                        {orgPick[e.id].orgs.map((o: any) => <option key={o.id} value={o.id} disabled={o.usedByOther}>{o.name}{o.usedByOther ? ' (used by another entity)' : ''}</option>)}
+                      </select>)}
                 </>) : xero.appConfigured ? (
                   <a href={`/api/erp/xero/connect?company_id=${e.id}`} style={{ padding: '4px 10px', border: '1px solid #13b5ea', borderRadius: 6, color: '#0e7490', textDecoration: 'none', fontWeight: 500 }}>Connect Xero</a>
                 ) : <span style={{ color: '#9ca3af' }}>not set up yet</span>}
