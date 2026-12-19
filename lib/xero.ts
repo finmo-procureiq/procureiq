@@ -8,7 +8,7 @@ const TOKEN_URL = 'https://identity.xero.com/connect/token'
 const AUTH_URL = 'https://login.xero.com/identity/connect/authorize'
 const API = 'https://api.xero.com'
 // Granular scopes (apps created on/after 2 March 2026 cannot use accounting.transactions)
-export const XERO_SCOPES = 'offline_access accounting.invoices accounting.contacts accounting.attachments'
+export const XERO_SCOPES = 'offline_access accounting.invoices accounting.contacts accounting.attachments accounting.settings.read'
 
 export const xeroAppConfigured = () => !!(process.env.XERO_CLIENT_ID && process.env.XERO_CLIENT_SECRET)
 const basic = () => 'Basic ' + Buffer.from(`${process.env.XERO_CLIENT_ID}:${process.env.XERO_CLIENT_SECRET}`).toString('base64')
@@ -77,10 +77,33 @@ export type BillInput = {
   poId: string; poNumber: string; title: string; department?: string
   supplierName: string; supplierEmail?: string; supplierTaxNo?: string
   amount: number; taxAmount?: number; currency: string; dueDate: string; date: string; invoiceRef?: string
+  accountCode?: string
+  status?: 'DRAFT' | 'AUTHORISED'
+  attachments?: { name: string; mime: string; bytes: Buffer }[]
 }
 
-// Creates the bill as DRAFT so Finance reviews and approves it inside Xero.
-export async function pushBill(svc: any, companyId: string, entityCode: string, b: BillInput): Promise<{ billId: string; number: string }> {
+// Chart of accounts for an entity's Xero organisation (active accounts that bills can be coded to).
+export async function listAccounts(svc: any, companyId: string) {
+  const { token, tenant } = await getAccess(svc, companyId)
+  const j = await xfetch(token, tenant, '/api.xro/2.0/Accounts?where=' + encodeURIComponent('Status=="ACTIVE"'))
+  const ok = new Set(['EXPENSE', 'DIRECTCOSTS', 'OVERHEADS', 'FIXED', 'CURRENT', 'INVENTORY', 'PREPAYMENT', 'NONCURRENT', 'DEPRECIATN'])
+  return (j?.Accounts || [])
+    .filter((a: any) => a.Code && ok.has(a.Type) && !a.IsSystemAccount && !a.EnablePaymentsToAccount)
+    .map((a: any) => ({ code: a.Code, name: a.Name, type: a.Type }))
+    .sort((a: any, b: any) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }))
+}
+
+async function attach(tok: string, tenant: string, invoiceId: string, f: { name: string; mime: string; bytes: Buffer }) {
+  const res = await fetch(`${API}/api.xro/2.0/Invoices/${invoiceId}/Attachments/${encodeURIComponent(f.name)}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'xero-tenant-id': tenant, 'Content-Type': f.mime || 'application/octet-stream', 'Content-Length': String(f.bytes.length), Accept: 'application/json' },
+    body: f.bytes,
+  })
+  if (!res.ok) throw new Error(`${f.name}: Xero ${res.status} ${(await res.text()).slice(0, 120)}`)
+}
+
+// Creates the bill (DRAFT or AUTHORISED = awaiting payment) coded to the chosen ledger account, then attaches the ProcureIQ documents.
+export async function pushBill(svc: any, companyId: string, entityCode: string, b: BillInput): Promise<{ billId: string; number: string; attached: number; attachErrors: string[] }> {
   const { token: tok, tenant } = await getAccess(svc, companyId)
 
   const nm = b.supplierName.replace(/"/g, '')
@@ -95,9 +118,9 @@ export async function pushBill(svc: any, companyId: string, entityCode: string, 
   if (!contactId) throw new Error('Could not find or create the supplier in Xero')
 
   const total = Number(b.amount || 0) + Number(b.taxAmount || 0)
-  const accountCode = accountCodeFor(entityCode)
+  const accountCode = b.accountCode || accountCodeFor(entityCode)
   const mk = (taxType?: string) => JSON.stringify({ Invoices: [{
-    Type: 'ACCPAY', Status: 'DRAFT', Contact: { ContactID: contactId },
+    Type: 'ACCPAY', Status: b.status || 'DRAFT', Contact: { ContactID: contactId },
     Date: b.date, DueDate: b.dueDate, InvoiceNumber: b.invoiceRef || b.poNumber, Reference: b.poNumber,
     CurrencyCode: b.currency, LineAmountTypes: 'NoTax',
     LineItems: [{ Description: [b.title, b.department ? `Dept: ${b.department}` : '', `ProcureIQ ${b.poNumber}`].filter(Boolean).join(' · '), Quantity: 1, UnitAmount: total, ...(accountCode ? { AccountCode: accountCode } : {}), ...(taxType ? { TaxType: taxType } : {}) }],
@@ -116,5 +139,25 @@ export async function pushBill(svc: any, companyId: string, entityCode: string, 
   }
   const created = inv?.Invoices?.[0]
   if (!created?.InvoiceID) throw new Error('Xero did not return a bill ID')
-  return { billId: created.InvoiceID, number: created.InvoiceNumber }
+  const attachErrors: string[] = []; let attached = 0
+  for (const f of b.attachments || []) { try { await attach(tok, tenant, created.InvoiceID, f); attached++ } catch (e: any) { attachErrors.push(String(e?.message || e).slice(0, 160)) } }
+  return { billId: created.InvoiceID, number: created.InvoiceNumber, attached, attachErrors }
+}
+
+// Documents attached to a request in ProcureIQ (storage: attachments/purchase_orders/<poId>/<timestamp>_<name>).
+const MIME: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', csv: 'text/csv', txt: 'text/plain', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
+export async function loadPoAttachments(svc: any, poId: string, withBytes: boolean) {
+  const dir = `purchase_orders/${poId}`
+  const { data: files } = await svc.storage.from('attachments').list(dir, { limit: 50 })
+  const out: { name: string; mime: string; size: number; bytes?: Buffer }[] = []
+  for (const f of (files || []).filter((x: any) => x.name && x.id)) {
+    const name = String(f.name).replace(/^\d+_/, '')
+    const mime = MIME[name.split('.').pop()?.toLowerCase() || ''] || 'application/octet-stream'
+    const size = Number(f.metadata?.size || 0)
+    if (!withBytes) { out.push({ name, mime, size }); continue }
+    const { data, error } = await svc.storage.from('attachments').download(`${dir}/${f.name}`)
+    if (error || !data) throw new Error(`Could not read attachment ${name} from ProcureIQ`)
+    out.push({ name, mime, size, bytes: Buffer.from(await data.arrayBuffer()) })
+  }
+  return out
 }

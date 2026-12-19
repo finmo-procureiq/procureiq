@@ -16,6 +16,7 @@ export default function PaymentsPage() {
   const [xeroOk, setXeroOk] = useState<Record<string, boolean>>({})
   const [erpMap, setErpMap] = useState<Record<string, any>>({})
   const [pushing, setPushing] = useState<string>('')
+  const [pushModal, setPushModal] = useState<any>(null)
   const [payForm, setPayForm] = useState({ amount:'', method:'NEFT', ref:'', type:'full' })
   const [form, setForm] = useState({
     invoice_number:'', supplier_id:'', po_id:'',
@@ -91,12 +92,27 @@ export default function PaymentsPage() {
   }
 
   async function pushToXero(poId: string) {
-    if (!confirm('Push this approved request to Xero as a draft bill?')) return
-    setPushing(poId)
-    const r = await fetch('/api/erp/xero', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ poId }) })
+    const cid = erpMap[poId]?.company_id || ''
+    const saved = (() => { try { return localStorage.getItem('xeroAcct:' + cid) || '' } catch { return '' } })()
+    setPushModal({ poId, cid, loading: true, accounts: [], attachments: [], error: '', account: saved, mode: 'AUTHORISED', q: '' })
+    const r = await fetch('/api/erp/xero/prepare?po_id=' + poId)
+    const d = await r.json().catch(() => ({}))
+    setPushModal((m: any) => m && ({ ...m, loading: false, accounts: d.accounts || [], attachments: d.attachments || [], error: d.error || (r.ok ? '' : 'Could not load Xero details'), account: (d.accounts || []).some((a: any) => a.code === m.account) ? m.account : '' }))
+  }
+
+  async function confirmPush() {
+    const m = pushModal; if (!m || !m.account) return
+    setPushing(m.poId)
+    const r = await fetch('/api/erp/xero', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ poId: m.poId, accountCode: m.account, mode: m.mode }) })
     const d = await r.json().catch(() => ({}))
     setPushing('')
-    alert(r.ok ? `Pushed to Xero as draft bill ${d.number || ''}. Review and approve it in Xero.` : `Xero push failed: ${d.error || r.status}`)
+    if (r.ok) {
+      try { localStorage.setItem('xeroAcct:' + m.cid, m.account) } catch {}
+      setPushModal(null)
+      alert(`Pushed to Xero as ${m.mode === 'DRAFT' ? 'a draft bill' : 'an approved bill (awaiting payment)'} ${d.number || ''} with ${d.attached || 0} document(s) attached.` + (d.attachErrors?.length ? `\n\nSome documents could not be attached:\n${d.attachErrors.join('\n')}` : ''))
+    } else {
+      alert(`Xero push failed: ${d.error || r.status}`)
+    }
     loadAll()
   }
 
@@ -493,6 +509,40 @@ export default function PaymentsPage() {
               <button onClick={handlePayment} disabled={loading || !payForm.ref || !payForm.amount}
                 style={{ flex:1, padding:'10px', border:'none', borderRadius:'8px', background:payForm.type==='partial'?'#7c3aed':'#9B72F5', color:'#fff', fontSize:'14px', fontWeight:'500', cursor:'pointer' }}>
                 {loading ? 'Processing...' : payForm.type === 'partial' ? 'Partial Payment' : 'Mark as Paid'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pushModal && (
+        <div onClick={() => setPushModal(null)} style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.45)', zIndex:60, display:'flex', alignItems:'center', justifyContent:'center', padding:'16px' }}>
+          <div onClick={e => e.stopPropagation()} style={{ background:'#fff', borderRadius:'12px', padding:'20px', width:'100%', maxWidth:'520px', maxHeight:'90vh', overflow:'auto' }}>
+            <div style={{ fontSize:'16px', fontWeight:600, marginBottom:'4px' }}>Push to Xero</div>
+            <div style={{ fontSize:'12px', color:'#6b7280', marginBottom:'14px' }}>Choose the ledger account for this bill. The invoice documents from ProcureIQ are attached automatically.</div>
+            {pushModal.loading ? <div style={{ fontSize:'13px', color:'#6b7280' }}>Loading chart of accounts from Xero…</div> : (<>
+              {pushModal.error && <div style={{ fontSize:'12px', color:'#b91c1c', background:'#fef2f2', padding:'8px 10px', borderRadius:'8px', marginBottom:'10px' }}>{pushModal.error}</div>}
+              <label style={{ fontSize:'12px', fontWeight:600 }}>Ledger account (Xero chart of accounts)</label>
+              <input placeholder="Search code or name…" value={pushModal.q} onChange={e => setPushModal({ ...pushModal, q: e.target.value })}
+                style={{ width:'100%', padding:'8px 10px', border:'1px solid #d1d5db', borderRadius:'8px', fontSize:'13px', margin:'6px 0' }} />
+              <select size={7} value={pushModal.account} onChange={e => setPushModal({ ...pushModal, account: e.target.value })}
+                style={{ width:'100%', border:'1px solid #d1d5db', borderRadius:'8px', fontSize:'13px', padding:'4px' }}>
+                {pushModal.accounts.filter((a: any) => !pushModal.q || (a.code + ' ' + a.name).toLowerCase().includes(pushModal.q.toLowerCase())).map((a: any) => (
+                  <option key={a.code} value={a.code}>{a.code} · {a.name} ({String(a.type).toLowerCase()})</option>))}
+              </select>
+              <div style={{ fontSize:'12px', fontWeight:600, margin:'14px 0 6px' }}>Post as</div>
+              <label style={{ display:'block', fontSize:'13px', marginBottom:'4px' }}><input type="radio" checked={pushModal.mode === 'AUTHORISED'} onChange={() => setPushModal({ ...pushModal, mode: 'AUTHORISED' })} /> Approved bill, awaiting payment (goes straight to the ledger)</label>
+              <label style={{ display:'block', fontSize:'13px' }}><input type="radio" checked={pushModal.mode === 'DRAFT'} onChange={() => setPushModal({ ...pushModal, mode: 'DRAFT' })} /> Draft bill (review and approve inside Xero)</label>
+              <div style={{ fontSize:'12px', fontWeight:600, margin:'14px 0 6px' }}>Documents to attach ({pushModal.attachments.length})</div>
+              {pushModal.attachments.length === 0
+                ? <div style={{ fontSize:'12px', color:'#b91c1c' }}>No invoice or bill is attached to this request in ProcureIQ. Attach the supplier invoice to the request first, then push.</div>
+                : <ul style={{ margin:0, paddingLeft:'18px', fontSize:'12px', color:'#374151' }}>{pushModal.attachments.map((f: any) => <li key={f.name}>{f.name}</li>)}</ul>}
+            </>)}
+            <div style={{ display:'flex', justifyContent:'flex-end', gap:'8px', marginTop:'18px' }}>
+              <button onClick={() => setPushModal(null)} style={{ padding:'8px 14px', border:'1px solid #d1d5db', borderRadius:'8px', background:'#fff', cursor:'pointer', fontSize:'13px' }}>Cancel</button>
+              <button disabled={pushModal.loading || !pushModal.account || pushModal.attachments.length === 0 || !!pushing} onClick={confirmPush}
+                style={{ padding:'8px 14px', border:'none', borderRadius:'8px', background:(pushModal.loading || !pushModal.account || pushModal.attachments.length === 0) ? '#9ca3af' : '#0e7490', color:'#fff', cursor:'pointer', fontSize:'13px' }}>
+                {pushing ? 'Pushing…' : pushModal.mode === 'DRAFT' ? 'Push as draft' : 'Push to ledger'}
               </button>
             </div>
           </div>

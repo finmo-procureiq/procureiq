@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
-import { pushBill, xeroAppConfigured } from '@/lib/xero'
+import { pushBill, xeroAppConfigured, loadPoAttachments } from '@/lib/xero'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,12 +37,14 @@ export async function DELETE(req: NextRequest) {
   return NextResponse.json({ ok: true })
 }
 
-// POST { poId }: push one approved request to Xero as a draft bill
+// POST { poId, accountCode, mode }: push one approved request to Xero (mode DRAFT or AUTHORISED), coded to the chosen ledger, with its ProcureIQ documents attached
 export async function POST(req: NextRequest) {
   const a = await who()
   if (!a) return NextResponse.json({ error: 'Unauthenticated' }, { status: 401 })
-  const { poId } = await req.json().catch(() => ({}))
+  const { poId, accountCode, mode } = await req.json().catch(() => ({}))
   if (!poId) return NextResponse.json({ error: 'poId required' }, { status: 400 })
+  if (!accountCode || typeof accountCode !== 'string') return NextResponse.json({ error: 'Choose a ledger account first' }, { status: 400 })
+  const status = mode === 'DRAFT' ? 'DRAFT' : 'AUTHORISED'
 
   const svc = createServiceClient()
   const { data: po } = await svc.from('purchase_orders')
@@ -63,14 +65,17 @@ export async function POST(req: NextRequest) {
   const date = (po.final_action_at || new Date().toISOString()).slice(0, 10)
   const due = po.required_by || new Date(new Date(date).getTime() + 30 * 86400000).toISOString().slice(0, 10)
   try {
+    const files = await loadPoAttachments(svc, po.id, true)
+    if (!files.length) return NextResponse.json({ error: 'No invoice or bill is attached to this request in ProcureIQ. Attach the supplier invoice first, then push.' }, { status: 400 })
     const r = await pushBill(svc, po.company_id, co.code, {
       poId: po.id, poNumber: po.po_number, title: po.title, department: po.department,
       supplierName: sup?.name || 'Unknown supplier', supplierEmail: sup?.contact_email, supplierTaxNo: sup?.gstin,
       amount: Number(po.amount), taxAmount: Number(po.tax_amount || 0), currency: po.currency, date, dueDate: due, invoiceRef: po.invoice_ref || undefined,
+      accountCode, status, attachments: files.map(f => ({ name: f.name, mime: f.mime, bytes: f.bytes as Buffer })),
     })
-    await svc.from('purchase_orders').update({ erp_provider: 'xero', erp_bill_id: r.billId, erp_status: 'pushed', erp_error: null, erp_pushed_at: new Date().toISOString() }).eq('id', po.id)
-    await svc.from('audit_log').insert({ company_id: po.company_id, user_id: a.user.id, user_name: a.user.email, user_email: a.user.email, action: 'ERP_PUSH', entity_type: 'purchase_order', entity_id: po.id, entity_ref: po.po_number, new_values: { provider: 'xero', bill_id: r.billId, bill_number: r.number, status: 'DRAFT' }, severity: 'info' })
-    return NextResponse.json({ ok: true, billId: r.billId, number: r.number })
+    await svc.from('purchase_orders').update({ erp_provider: 'xero', erp_bill_id: r.billId, erp_status: 'pushed', erp_pushed_at: new Date().toISOString(), erp_error: r.attachErrors.length ? ('Bill created; some attachments failed: ' + r.attachErrors.join(' | ')).slice(0, 400) : null }).eq('id', po.id)
+    await svc.from('audit_log').insert({ company_id: po.company_id, user_id: a.user.id, user_name: a.user.email, user_email: a.user.email, action: 'ERP_PUSH', entity_type: 'purchase_order', entity_id: po.id, entity_ref: po.po_number, new_values: { provider: 'xero', bill_id: r.billId, bill_number: r.number, status, account_code: accountCode, attachments: r.attached }, severity: 'info' })
+    return NextResponse.json({ ok: true, billId: r.billId, number: r.number, status, attached: r.attached, attachErrors: r.attachErrors })
   } catch (e: any) {
     const msg = String(e?.message || e).slice(0, 400)
     await svc.from('purchase_orders').update({ erp_provider: 'xero', erp_status: 'failed', erp_error: msg }).eq('id', po.id)
