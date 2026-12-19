@@ -54,7 +54,7 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
     ;(async () => {
       setLoading(true)
       const q = (from: Date, to: Date) => supabase.from('purchase_orders')
-        .select('amount, currency, cost_center, company_id, final_action_at, created_at')
+        .select('amount, currency, department, cost_center, company_id, final_action_at, created_at')
         .in('company_id', companyIds).in('status', ['approved', 'paid'])
         .gte('final_action_at', from.toISOString()).lt('final_action_at', to.toISOString())
         .limit(5000)
@@ -77,7 +77,7 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
   const data = useMemo(() => {
     const map: Record<string, number> = {}
     rows.filter(r => cc(r) === activeCur).forEach(r => {
-      const d = (r.cost_center || 'Unassigned').trim() || 'Unassigned'
+      const d = ((r.department || r.cost_center || 'Unassigned') + '').trim() || 'Unassigned'
       map[d] = (map[d] || 0) + Number(r.amount || 0)
     })
     return Object.entries(map).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount)
