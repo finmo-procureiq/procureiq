@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browser'
 
 const FEATURES = [
-  { icon: '🏢', title: 'One place for every entity', text: 'Singapore, India and Australia, each with its own approvers, departments and currency.' },
+  { icon: '🏢', title: 'One place for every entity', text: 'Each entity keeps its own approvers, departments and currency.' },
   { icon: '✅', title: 'Maker-checker approvals', text: 'Requests move through L1, L2 and L3 with reminders, escalation and a full audit trail.' },
-  { icon: '📊', title: 'Live spend and payables', text: 'Department spend, group view in SGD and payables ageing on the dashboard.' },
-  { icon: '🔗', title: 'Straight into Xero', text: 'Approved bills are posted to the right ledger with the invoice attached.' },
+  { icon: '📊', title: 'Live spend and payables', text: 'Spend by department, a group view and payables ageing on the dashboard.' },
+  { icon: '🔗', title: 'Connected to accounting', text: 'Approved bills flow to the right ledger with the invoice attached.' },
 ]
 
 export default function LoginPage() {
@@ -31,6 +31,7 @@ export default function LoginPage() {
   return (
     <>
       <style>{`
+        .main-content{margin-left:0 !important}
         .lg-wrap{min-height:100vh;display:flex;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#f6f4fb}
         .lg-brand{flex:1.1;position:relative;overflow:hidden;color:#fff;padding:56px 64px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(145deg,#2d1f47 0%,#3C2B5A 45%,#5b3fa0 100%)}
         .lg-brand:before{content:'';position:absolute;width:520px;height:520px;border-radius:50%;right:-160px;top:-160px;background:radial-gradient(circle,rgba(155,114,245,.55),rgba(155,114,245,0) 70%)}
@@ -71,7 +72,7 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 className="lg-h">Procurement approvals, without the chasing.</h1>
-            <p className="lg-p">Raise, approve and pay purchase requests across the Finmo group, with every step recorded.</p>
+            <p className="lg-p">Raise, approve and pay purchase requests, with every step recorded.</p>
             {FEATURES.map(f => (
               <div className="lg-f" key={f.title}>
                 <div className="lg-fi">{f.icon}</div>
@@ -79,7 +80,7 @@ export default function LoginPage() {
               </div>
             ))}
           </div>
-          <div className="lg-foot">© {new Date().getFullYear()} Finmo · Access is limited to authorised team members</div>
+          <div className="lg-foot">Access is limited to authorised team members</div>
         </div>
 
         <div className="lg-form">
@@ -98,12 +99,6 @@ export default function LoginPage() {
               {loading ? 'Redirecting to Google…' : 'Continue with Google'}
             </button>
             <div className="lg-note"><span>🔒</span><span>Your access depends on the role set for you in each entity. If you cannot get in, ask your administrator to add your email.</span></div>
-            <div className="lg-sep">Entities</div>
-            <div className="lg-chips">
-              <span className="lg-chip">Finmo Tech Pte Ltd</span>
-              <span className="lg-chip">Finmo Tech India</span>
-              <span className="lg-chip">Paynow Technology</span>
-            </div>
           </div>
         </div>
       </div>
