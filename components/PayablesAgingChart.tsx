@@ -14,6 +14,7 @@ export default function PayablesAgingChart({ companyIds, companiesMap }: { compa
   const [rates, setRates] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(true)
   const [mode, setMode] = useState<string>('GROUP')
+  const [demo, setDemo] = useState(false)
   const key = companyIds.join(',')
   const REPORT = 'SGD'
 
@@ -35,14 +36,20 @@ export default function PayablesAgingChart({ companyIds, companiesMap }: { compa
     return () => { off = true }
   }, [key])
 
-  const currencies = Array.from(new Set(items.map(i => i.currency))).sort()
+  const shownItems: ApItem[] = demo ? Array.from({ length: 40 }, (_, i) => {
+    const ids = companyIds.length ? companyIds : Object.keys(companiesMap); const cid = ids[i % ids.length]
+    const days = [-20, -5, 8, 15, 25, 40, 55, 70, 85, 110, 150][i % 11]
+    return { id: 'd' + i, company_id: cid, supplier: 'Sample Supplier ' + (i % 6 + 1), invoice: 'INV-' + i, currency: companiesMap[cid]?.currency || 'SGD', amount: (500 + (i * 977) % 9000) * ((companiesMap[cid]?.currency === 'INR') ? 60 : 1), due_date: '', status: 'open', source: 'invoice' as const, days, bucket: days <= 0 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : days <= 90 ? 3 : 4 }
+  }) : items
+  const currencies = Array.from(new Set(shownItems.map(i => i.currency))).sort()
   const multi = currencies.length > 1
   const active = mode === 'GROUP' && multi ? 'GROUP' : (currencies.includes(mode) ? mode : (multi ? 'GROUP' : currencies[0] || REPORT))
   const shownCcy = active === 'GROUP' ? REPORT : active
-  const conv = (i: ApItem): number | null => active === 'GROUP' ? (rates[i.currency] > 0 ? i.amount * rates[i.currency] : null) : (i.currency === active ? i.amount : null)
-  const data = BUCKETS.map((name, b) => ({ name, amount: items.filter(i => i.bucket === b).reduce((s, i) => s + (conv(i) || 0), 0) }))
+  const conv = (i: ApItem): number | null => active === 'GROUP' ? ((demo ? { ...rates, INR: rates.INR || 0.0155, AUD: rates.AUD || 0.87 } : rates)[i.currency] > 0 ? i.amount * (demo ? { ...rates, INR: rates.INR || 0.0155, AUD: rates.AUD || 0.87 } : rates)[i.currency] : null) : (i.currency === active ? i.amount : null)
+  const data = BUCKETS.map((name, b) => ({ name, amount: shownItems.filter(i => i.bucket === b).reduce((s, i) => s + (conv(i) || 0), 0) }))
   const total = data.reduce((s, d) => s + d.amount, 0)
   const overdue = total - data[0].amount
+  const effRates = demo ? { ...rates, INR: rates.INR || 0.0155, AUD: rates.AUD || 0.87 } : rates
   const missing = active === 'GROUP' ? currencies.filter(c => !(rates[c] > 0)) : []
 
   const btn = (a: boolean): React.CSSProperties => ({ padding:'6px 12px', border:'1px solid #e5e7eb', borderRadius:'8px', fontSize:'12px', cursor:'pointer', background: a ? '#2563eb' : '#fff', color: a ? '#fff' : '#374151', fontWeight: 500 })
@@ -57,6 +64,7 @@ export default function PayablesAgingChart({ companyIds, companiesMap }: { compa
         <div style={{ display:'flex', gap:'6px', flexWrap:'wrap', alignItems:'center' }}>
           {multi && <button style={btn(active === 'GROUP')} onClick={() => setMode('GROUP')}>Group ({REPORT})</button>}
           {multi && currencies.map(c => <button key={c} style={btn(active === c)} onClick={() => setMode(c)}>{c} only</button>)}
+          <button style={{ ...btn(false), background: demo ? '#fef3c7' : '#fff' }} onClick={() => setDemo(d => !d)}>{demo ? 'Hide sample data' : 'Preview with sample data'}</button>
           <Link href="/ap-aging" style={{ fontSize:'12px', color:'#2563eb', marginLeft:'6px' }}>Full report →</Link>
         </div>
       </div>

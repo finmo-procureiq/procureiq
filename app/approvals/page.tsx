@@ -23,6 +23,17 @@ export default function ApprovalsPage() {
   const [companiesMap, setCompaniesMap] = useState<Record<string, { code: string; currency: string; name: string }>>({})
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkActing, setBulkActing] = useState(false)
+  const [deepLinked, setDeepLinked] = useState(false)
+  // Deep link from the Dashboard: /approvals?po=<purchase order id> opens that request's approve dialog
+  useEffect(() => {
+    if (deepLinked || loading || typeof window === 'undefined') return
+    const poId = new URLSearchParams(window.location.search).get('po')
+    if (!poId) return
+    setDeepLinked(true)
+    const req = requests.find((r: any) => r.purchase_order?.id === poId || r.document_id === poId)
+    if (req) { setTab('pending'); setNotes(''); setShowActionModal({ request: req, action: 'approve' }) }
+    else alert('That request is not waiting for your approval (it may already be actioned, or it is at another approver\'s level).')
+  }, [requests, loading, deepLinked])
 
   const supabase = createClient()
   useEffect(() => { init() }, [])

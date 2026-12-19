@@ -39,6 +39,7 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
   const [currency, setCurrency] = useState('')
   const [fx, setFx] = useState<Record<string, number>>(DEFAULT_FX)
   const [showFx, setShowFx] = useState(false)
+  const [demo, setDemo] = useState(false)
 
   useEffect(() => {
     supabase.from('po_fx_rates').select('currency, rate').eq('reporting_currency', REPORT_CCY).then(({ data }: any) => {
@@ -68,16 +69,33 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
     return () => { cancelled = true }
   }, [key, period, offset])
 
+  const sample = useMemo(() => {
+    if (!demo) return null
+    const depts = ['Engineering','Marketing','Finance','Admin','HR','Operations','Legal']
+    const sups = ['Acme Cloud Pte Ltd','Globex Services','Initech Consulting','Hooli Media','Umbrella Legal','Stark Logistics','Wayne Facilities','Vandelay Imports']
+    const ids = companyIds.length ? companyIds : Object.keys(companiesMap)
+    const out: any[] = []; let seed = 7
+    const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280
+    for (let i = 0; i < 260; i++) {
+      const cid = ids[Math.floor(rnd() * ids.length)]
+      const co = companiesMap[cid] || {}
+      const mult = co.currency === 'INR' ? 60 : co.currency === 'AUD' ? 1.1 : 1
+      const d = new Date(); d.setDate(d.getDate() - Math.floor(rnd() * 900))
+      out.push({ amount: Math.round((300 + rnd() * rnd() * 14000) * mult), currency: co.currency || 'SGD', department: depts[Math.floor(rnd() * rnd() * depts.length)], company_id: cid, final_action_at: d.toISOString(), supplier: { name: sups[Math.floor(rnd() * sups.length)] } })
+    }
+    return out
+  }, [demo, key])
   const ccy = (r: any) => r.currency || companiesMap[r.company_id]?.currency || REPORT_CCY
-  const currencies = useMemo(() => Array.from(new Set(rows.map(ccy))).sort(), [rows, companiesMap])
+  const allRows = sample || rows
+  const currencies = useMemo(() => Array.from(new Set(allRows.map(ccy))).sort(), [allRows, companiesMap])
   const multi = currencies.length > 1 || companyIds.length > 1
   const mode = currency === GROUP && multi ? GROUP : (currencies.includes(currency) ? currency : (currencies.length > 1 ? GROUP : currencies[0] || REPORT_CCY))
   const shownCcy = mode === GROUP ? REPORT_CCY : mode
   const val = (r: any) => { const a = Number(r.amount || 0); return mode === GROUP ? a * (fx[ccy(r)] ?? 1) : a }
   const inMode = (r: any) => mode === GROUP || ccy(r) === mode
   const t = (r: any) => new Date(r.final_action_at).getTime()
-  const curRows = rows.filter(r => inMode(r) && t(r) >= cur.start.getTime() && t(r) < cur.end.getTime())
-  const prevRows = rows.filter(r => inMode(r) && t(r) >= prev.start.getTime() && t(r) < prev.end.getTime())
+  const curRows = allRows.filter(r => inMode(r) && t(r) >= cur.start.getTime() && t(r) < cur.end.getTime())
+  const prevRows = allRows.filter(r => inMode(r) && t(r) >= prev.start.getTime() && t(r) < prev.end.getTime())
   const deptOf = (r: any) => ((r.department || r.cost_center || 'Unassigned') + '').trim() || 'Unassigned'
 
   const agg = (keyFn: (r: any) => string) => {
@@ -85,9 +103,9 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
     curRows.forEach(r => { const k = keyFn(r); m[k] = (m[k] || 0) + val(r) })
     return Object.entries(m).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount)
   }
-  const byDept = useMemo(() => agg(deptOf), [rows, mode, period, offset, fx])
-  const byEntity = useMemo(() => agg(r => companiesMap[r.company_id]?.code || companiesMap[r.company_id]?.name || 'Entity'), [rows, mode, period, offset, fx])
-  const bySupplier = useMemo(() => agg(r => (r.supplier as any)?.name || 'Unknown').slice(0, 10), [rows, mode, period, offset, fx])
+  const byDept = useMemo(() => agg(deptOf), [allRows, mode, period, offset, fx])
+  const byEntity = useMemo(() => agg(r => companiesMap[r.company_id]?.code || companiesMap[r.company_id]?.name || 'Entity'), [allRows, mode, period, offset, fx])
+  const bySupplier = useMemo(() => agg(r => (r.supplier as any)?.name || 'Unknown').slice(0, 10), [allRows, mode, period, offset, fx])
   const total = byDept.reduce((s, d) => s + d.amount, 0)
   const prevTotal = prevRows.reduce((s, r) => s + val(r), 0)
   const delta = prevTotal > 0 ? Math.round((total - prevTotal) / prevTotal * 100) : null
@@ -97,20 +115,20 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
   const { trend, trendKeys } = useMemo(() => {
     const topDepts = byDept.slice(0, 5).map(d => d.name)
     const allDeptTotals: Record<string, number> = {}
-    rows.filter(inMode).forEach(r => { const d = deptOf(r); allDeptTotals[d] = (allDeptTotals[d] || 0) + val(r) })
+    allRows.filter(inMode).forEach(r => { const d = deptOf(r); allDeptTotals[d] = (allDeptTotals[d] || 0) + val(r) })
     const keys = Object.entries(allDeptTotals).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0])
     const out: any[] = []
     for (let i = 5; i >= 0; i--) {
       const p = range(period, offset - i)
       const row: any = { name: p.label, Other: 0 }
       keys.forEach(k => row[k] = 0)
-      rows.filter(r => inMode(r) && t(r) >= p.start.getTime() && t(r) < p.end.getTime()).forEach(r => {
+      allRows.filter(r => inMode(r) && t(r) >= p.start.getTime() && t(r) < p.end.getTime()).forEach(r => {
         const d = deptOf(r); const k = keys.includes(d) ? d : 'Other'; row[k] += val(r)
       })
       out.push(row)
     }
     return { trend: out, trendKeys: [...keys, 'Other'] }
-  }, [rows, mode, period, offset, fx])
+  }, [allRows, mode, period, offset, fx])
 
   const shown = view === 'dept' ? byDept : view === 'entity' ? byEntity : bySupplier
   const scopeLabel = companyIds.length > 1 ? 'Group' : (companiesMap[companyIds[0]]?.code || 'Entity')
@@ -187,11 +205,13 @@ export default function DeptSpendChart({ companyIds, companiesMap }: { companyId
           Total <b>{shownCcy} {Math.round(total).toLocaleString()}</b>
           {delta !== null && <span style={{ marginLeft:'8px', color: delta > 0 ? '#dc2626' : '#16a34a', fontSize:'12px' }}>{delta > 0 ? '▲' : '▼'} {Math.abs(delta)}% vs {prev.label}</span>}
         </span>
+        <button style={{ ...nav, fontSize:'12px', background: demo ? '#fef3c7' : '#fff' }} onClick={() => setDemo(d => !d)}>{demo ? 'Hide sample data' : 'Preview with sample data'}</button>
         {total > 0 && <>
           <button style={{ ...nav, fontSize:'12px' }} onClick={csv}>⬇ CSV</button>
           <button style={{ ...nav, fontSize:'12px' }} onClick={ppt}>⬇ PPT</button>
         </>}
       </div>
+      {demo && <div style={{ background:'#fef3c7', color:'#92400e', fontSize:'12px', padding:'6px 10px', borderRadius:'6px', marginBottom:'10px' }}>Showing made-up sample data for preview only. Nothing is saved, and exports will contain this sample data.</div>}
       {mode === GROUP && showFx && (
         <div style={{ background:'#f9fafb', border:'1px solid #e5e7eb', borderRadius:'8px', padding:'10px 12px', marginBottom:'12px', fontSize:'12px', display:'flex', gap:'14px', flexWrap:'wrap', alignItems:'center' }}>
           <span style={{ color:'#6b7280' }}>Indicative rate to {REPORT_CCY} (saved on this browser):</span>

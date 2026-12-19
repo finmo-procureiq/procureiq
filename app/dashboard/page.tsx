@@ -361,8 +361,9 @@ export default function DashboardPage() {
 
       {/* Detail Modal */}
       {modal && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.5)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:999 }}>
-          <div style={{ background:'#fff', borderRadius:'16px', width:'760px', maxWidth:'94vw', maxHeight:'85vh', display:'flex', flexDirection:'column', overflow:'hidden' }}>
+        <div style={{ position:'fixed', inset:0, background:'#fff', zIndex:999 }}>
+          <style>{`@media print{body *{visibility:hidden}#dash-modal,#dash-modal *{visibility:visible}#dash-modal{position:absolute;left:0;top:0;height:auto!important;overflow:visible!important}}`}</style>
+          <div id="dash-modal" style={{ background:'#fff', width:'100vw', height:'100vh', display:'flex', flexDirection:'column', overflow:'hidden' }}>
             <div style={{ padding:'20px 24px', borderBottom:'1px solid #f3f4f6', display:'flex', justifyContent:'space-between', alignItems:'center', flexShrink:0 }}>
               <h2 style={{ fontSize:'18px', fontWeight:'600', margin:0 }}>
                 {modal === 'suppliers' && 'Active Suppliers'}
@@ -375,6 +376,10 @@ export default function DashboardPage() {
                 <button onClick={downloadModalCSV}
                   style={{ padding:'6px 12px', border:'1px solid #e5e7eb', borderRadius:'6px', background:'#fff', fontSize:'12px', cursor:'pointer', fontWeight:'500' }}>
                   ⬇ CSV
+                </button>
+                <button onClick={() => window.print()}
+                  style={{ padding:'6px 12px', border:'1px solid #e5e7eb', borderRadius:'6px', background:'#fff', fontSize:'12px', cursor:'pointer', fontWeight:'500' }}>
+                  ⬇ PDF / Print
                 </button>
                 <button onClick={() => { setModal(null); setModalData([]) }}
                   style={{ background:'none', border:'none', fontSize:'20px', cursor:'pointer', color:'#6b7280', lineHeight:1 }}>✕</button>
@@ -391,7 +396,7 @@ export default function DashboardPage() {
                       {modal === 'suppliers' && ['Name','Entity','Category','Contact Email','GSTIN','Terms'].map(h => (
                         <th key={h} style={{ padding:'10px 14px', textAlign:'left', fontSize:'11px', fontWeight:'600', color:'#6b7280', textTransform:'uppercase', letterSpacing:'0.4px', borderBottom:'1px solid #e5e7eb' }}>{h}</th>
                       ))}
-                      {modal === 'approvals' && ['PO Number','Entity','Title','Amount','Level','Requested By'].map(h => (
+                      {modal === 'approvals' && ['PO Number','Entity','Title','Amount','Level','Requested By', canReview ? 'Action' : ''].map(h => (
                         <th key={h} style={{ padding:'10px 14px', textAlign:'left', fontSize:'11px', fontWeight:'600', color:'#6b7280', textTransform:'uppercase', letterSpacing:'0.4px', borderBottom:'1px solid #e5e7eb' }}>{h}</th>
                       ))}
                       {modal === 'spend' && ['PO Number','Entity','Supplier','Amount','Date'].map(h => (
@@ -425,6 +430,14 @@ export default function DashboardPage() {
                           </span>
                         </td>
                         <td style={{ padding:'10px 14px', color:'#6b7280' }}>{(p.maker as any)?.full_name||'—'}</td>
+                        {canReview && (
+                          <td style={{ padding:'10px 14px' }}>
+                            <a href={`/approvals?po=${p.id}`}
+                              style={{ display:'inline-block', padding:'5px 12px', background:'#16a34a', color:'#fff', borderRadius:'6px', fontSize:'12px', fontWeight:'600', textDecoration:'none', whiteSpace:'nowrap' }}>
+                              ✓ Approve
+                            </a>
+                          </td>
+                        )}
                       </tr>
                     ))}
                     {modal === 'spend' && modalData.map(p => (
