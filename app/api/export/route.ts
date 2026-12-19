@@ -57,20 +57,55 @@ export async function GET(req: NextRequest) {
     filename = `ProcureIQ_AuditLog_${company_id.slice(0,8)}_${new Date().toISOString().slice(0,10)}.csv`
   }
   else if (entity === 'po') {
-    let query = supabase.from('v_po_summary').select('*').eq('company_id', company_id).order('created_at', { ascending: false })
+    let query = supabase.from('purchase_orders')
+      .select('*, supplier:suppliers(name), company:companies(name)')
+      .eq('company_id', company_id).order('created_at', { ascending: false })
     if (status) query = query.eq('status', status)
     if (date_from) query = query.gte('created_at', date_from)
     if (date_to)   query = query.lte('created_at', date_to + 'T23:59:59Z')
-    const { data: rows } = await query.limit(10000)
-    csvData  = poListToCSV(rows || [])
+    const { data: raw } = await query.limit(10000)
+    const list: any[] = raw || []
+    // Names of makers / final approvers (looked up separately so the export does not depend on foreign-key names)
+    const ids = Array.from(new Set(list.flatMap(r => [r.created_by, r.final_action_by]).filter(Boolean)))
+    const { data: profs } = ids.length ? await supabase.from('user_profiles').select('id, full_name').in('id', ids) : { data: [] as any[] }
+    const nameOf: Record<string, string> = {}
+    for (const p of profs || []) nameOf[(p as any).id] = (p as any).full_name
+    const rows = list.map(r => ({
+      ...r,
+      company_name: r.company?.name || '',
+      supplier_name: r.supplier?.name || '',
+      category: r.department || '',
+      maker_name: nameOf[r.created_by] || '',
+      final_action: r.status === 'approved' ? 'approved' : r.status === 'rejected' ? 'rejected' : '',
+      final_approver_name: nameOf[r.final_action_by] || '',
+      tax_amount: r.tax_amount ?? 0,
+    }))
+    csvData  = poListToCSV(rows)
     filename = `ProcureIQ_PurchaseOrders_${new Date().toISOString().slice(0,10)}.csv`
   }
   else if (entity === 'payments') {
-    let query = supabase.from('v_payment_summary').select('*').eq('company_id', company_id).order('created_at', { ascending: false })
+    let query = supabase.from('payments')
+      .select('*, supplier:suppliers(name), po:purchase_orders(po_number)')
+      .eq('company_id', company_id).order('created_at', { ascending: false })
     if (status) query = query.eq('status', status)
     if (date_from) query = query.gte('created_at', date_from)
-    const { data: rows } = await query.limit(10000)
-    csvData  = paymentListToCSV(rows || [])
+    const { data: raw } = await query.limit(10000)
+    const list: any[] = raw || []
+    const ids = Array.from(new Set(list.map(r => r.created_by).filter(Boolean)))
+    const { data: profs } = ids.length ? await supabase.from('user_profiles').select('id, full_name').in('id', ids) : { data: [] as any[] }
+    const nameOf: Record<string, string> = {}
+    for (const p of profs || []) nameOf[(p as any).id] = (p as any).full_name
+    const today = new Date().toISOString().slice(0, 10)
+    const rows = list.map(r => ({
+      ...r,
+      supplier_name: r.supplier?.name || '',
+      po_number: r.po?.po_number || '',
+      net_amount: (Number(r.invoice_amount) || 0) + (Number(r.tax_amount) || 0) - (Number(r.tds_amount) || 0),
+      days_overdue: r.status !== 'paid' && r.status !== 'cancelled' && r.due_date && r.due_date < today
+        ? Math.floor((Date.parse(today) - Date.parse(r.due_date)) / 86400000) : 0,
+      created_by_name: nameOf[r.created_by] || '',
+    }))
+    csvData  = paymentListToCSV(rows)
     filename = `ProcureIQ_Payments_${new Date().toISOString().slice(0,10)}.csv`
   }
   else if (entity === 'budget') {
