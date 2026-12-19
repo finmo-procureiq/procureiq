@@ -4,7 +4,7 @@ import { authorizeUrl, xeroAppConfigured } from '@/lib/xero'
 import { signState } from '@/lib/erpcrypto'
 
 export const dynamic = 'force-dynamic'
-export const origin = (req: NextRequest) => process.env.NEXT_PUBLIC_SITE_URL || `${req.headers.get('x-forwarded-proto') || 'https'}://${req.headers.get('x-forwarded-host') || req.headers.get('host')}`
+const origin = (req: NextRequest) => process.env.NEXT_PUBLIC_SITE_URL || `${req.headers.get('x-forwarded-proto') || 'https'}://${req.headers.get('x-forwarded-host') || req.headers.get('host')}`
 
 // GET ?company_id=: an Admin starts connecting this entity to Xero
 export async function GET(req: NextRequest) {
