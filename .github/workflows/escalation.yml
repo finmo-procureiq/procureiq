@@ -13,11 +13,11 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           # Free Render instances sleep; allow time to wake and retry.
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5; do
             code=$(curl -s -o out.json -w '%{http_code}' --max-time 120 -X POST \
               -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/escalation") || code=000
             echo "attempt $i -> HTTP $code"; cat out.json 2>/dev/null; echo
             [ "$code" = "200" ] && exit 0
-            sleep 30
+            sleep 60
           done
           exit 1
