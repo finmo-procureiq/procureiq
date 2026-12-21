@@ -117,12 +117,11 @@ export default function Sidebar() {
         {can('/approvals') && <NavLink href="/approvals" label="Approvals" pathname={pathname} />}
         {can('/rejections') && <NavLink href="/rejections" label="Rejections" pathname={pathname} />}
 
-        {any('/payments','/ap-aging','/reports','/analytics','/assistant') && <SectionLabel label="FINANCE & INSIGHTS" />}
+        {any('/payments','/ap-aging','/reports','/analytics') && <SectionLabel label="FINANCE" />}
         {can('/payments') && <NavLink href="/payments" label="Payments" pathname={pathname} />}
         {can('/ap-aging') && <NavLink href="/ap-aging" label="AP Aging" pathname={pathname} />}
         {can('/reports') && <NavLink href="/reports" label="Reports" pathname={pathname} />}
         {can('/analytics') && <NavLink href="/analytics" label="Analytics" pathname={pathname} />}
-        {can('/assistant') && <NavLink href="/assistant" label="Ask ProcureIQ (AI)" pathname={pathname} />}
 
         {can('/audit') && <SectionLabel label="COMPLIANCE" />}
         {can('/audit') && <NavLink href="/audit" label="Audit Trail" pathname={pathname} />}
@@ -140,13 +139,6 @@ export default function Sidebar() {
           <div style={{ marginBottom:'10px' }}>
             <div style={{ fontSize:'13px', fontWeight:'600', color:'#fff', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{userProfile.full_name}</div>
             <div style={{ fontSize:'11px', color:'rgba(196,176,240,0.6)', marginTop:'1px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{userProfile.email}</div>
-            {userRoles.length > 0 && (
-              <div style={{ marginTop:'4px', display:'flex', flexWrap:'wrap', gap:'4px' }}>
-                {userRoles.map(r => (
-                  <span key={r} style={{ fontSize:'10px', padding:'2px 8px', background:'rgba(155,114,245,0.2)', color:'#C4B0F0', borderRadius:'20px' }}>{r}</span>
-                ))}
-              </div>
-            )}
           </div>
         )}
         <button onClick={signOut}
@@ -155,6 +147,9 @@ export default function Sidebar() {
         </button>
       </div>
     </aside>
+    {can('/assistant') && pathname !== '/assistant' && (
+      <Link href="/assistant" className="ask-ai-fab" title="Ask ProcureIQ (AI)">✨ Ask AI</Link>
+    )}
     </>
   )
 }

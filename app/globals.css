@@ -124,3 +124,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   outline: 2px solid #9B72F5;
   outline-offset: 2px;
 }
+
+/* Floating "Ask AI" button: fixed to the screen, so it stays put while the page scrolls */
+.ask-ai-fab {
+  position: fixed; left: 246px; bottom: 18px; z-index: 40;
+  padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  color: #fff; text-decoration: none;
+  background: linear-gradient(135deg, #7c3aed, #a78bfa);
+  box-shadow: 0 6px 18px rgba(76, 29, 149, .35);
+  opacity: .92; transition: transform .15s, opacity .15s;
+}
+.ask-ai-fab:hover { opacity: 1; transform: translateY(-2px); }
+@media (max-width: 768px) { .ask-ai-fab { left: 14px; bottom: 14px; } }
+@media print { .ask-ai-fab { display: none; } }
