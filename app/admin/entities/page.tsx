@@ -31,13 +31,9 @@ export default function EntitiesPage() {
     if (!form.name || !form.code) return
     setSaving(true)
     try {
-      const { data, error } = await supabase.from('companies').insert({
-        name: form.name,
-        code: form.code.toUpperCase(),
-        currency: form.currency,
-        country: form.country || null,
-        is_active: true,
-      }).select().single()
+      const res = await fetch('/api/admin/entities', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: form.name, code: form.code, currency: form.currency, country: form.country }) })
+      const data = await res.json().catch(() => ({}))
+      const error = res.ok ? null : { message: data.error || 'Failed' }
 
       if (error) {
         alert('Error creating entity: ' + error.message)
