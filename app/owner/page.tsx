@@ -63,15 +63,15 @@ export default function OwnerPage() {
             <thead><tr>{['Client', 'Status', 'Plan', 'Price / month', 'Entities', 'Users', 'Requests', 'Last activity', 'Billing', 'Outstanding'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
             <tbody>
               {d.clients.map((c: any) => {
-                const p = c.plan; const eOver = p?.max_entities != null && c.entities > p.max_entities; const uOver = p?.max_users != null && c.users > p.max_users
+                const p = c.plan; const eOver = p?.max_entities != null && c.entities > p.max_entities + (c.extra_entities || 0); const uOver = p?.max_users != null && c.users > p.max_users + (c.extra_users || 0)
                 return (
                   <tr key={c.id} onClick={() => setSel(c.id)} style={{ cursor: 'pointer' }}>
                     <td style={{ ...td, fontWeight: 600, color: '#4c1d95' }}>{c.name}{c.contact_name ? <div style={{ fontWeight: 400, fontSize: 11, color: '#9ca3af' }}>{c.contact_name}</div> : null}</td>
                     <td style={td}><Badge k={c.status} /></td>
                     <td style={td}>{p?.name || <span style={{ color: '#9ca3af' }}>No plan</span>}</td>
                     <td style={td}>{c.monthly_price ? money(c.monthly_price, c.price_currency) : <span style={{ color: '#9ca3af' }}>Not set</span>}</td>
-                    <td style={{ ...td, color: eOver ? '#991b1b' : undefined, fontWeight: eOver ? 700 : 400 }}>{c.entities}{p?.max_entities != null ? ` / ${p.max_entities}` : ''}</td>
-                    <td style={{ ...td, color: uOver ? '#991b1b' : undefined, fontWeight: uOver ? 700 : 400 }}>{c.users}{p?.max_users != null ? ` / ${p.max_users}` : ''}</td>
+                    <td style={{ ...td, color: eOver ? '#991b1b' : undefined, fontWeight: eOver ? 700 : 400 }}>{c.entities}{p?.max_entities != null ? ` / ${p.max_entities + (c.extra_entities || 0)}` : ''}</td>
+                    <td style={{ ...td, color: uOver ? '#991b1b' : undefined, fontWeight: uOver ? 700 : 400 }}>{c.users}{p?.max_users != null ? ` / ${p.max_users + (c.extra_users || 0)}` : ''}</td>
                     <td style={td}>{c.requests}</td>
                     <td style={td}>{c.last_activity ? String(c.last_activity).slice(0, 10) : '—'}</td>
                     <td style={td}><Badge k={c.billing.state} /></td>
@@ -81,6 +81,7 @@ export default function OwnerPage() {
             </tbody>
           </table>
         </div>
+        <RunInvoices reload={load} setMsg={setMsg} />
         <NewClient plans={d.plans} onDone={(id: string) => { load(); setSel(id) }} setMsg={setMsg} />
       </>}
 
@@ -88,6 +89,22 @@ export default function OwnerPage() {
       {tab === 'bank' && <Bank initial={d.bank_details} setMsg={setMsg} />}
     </div>
   )
+}
+
+function RunInvoices({ reload, setMsg }: any) {
+  const [res, setRes] = useState<any>(null)
+  const go = async (dry: boolean) => {
+    if (!dry && !confirm('Create this month\'s invoices now? Clients\' Admins will be notified.')) return
+    try { setRes(await api({ action: 'invoice_run', dryRun: dry })); setMsg(''); if (!dry) reload() } catch (e: any) { setMsg(e.message) }
+  }
+  return (
+    <div style={{ ...card, marginTop: 14, maxWidth: 760 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>Monthly invoices</div>
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Raised automatically on the 1st of every month, in advance, for every active client with a price (plan price plus paid extra users and entities). Payment is due in 7 days. You can preview or run it by hand here; running twice in a month never duplicates an invoice.</div>
+      <button style={btn(false)} onClick={() => go(true)}>Preview this month</button> <button style={btn()} onClick={() => go(false)}>Create now</button>
+      {res && <div style={{ marginTop: 10, fontSize: 13 }}><strong>{res.period}</strong>{res.results.length === 0 && ' — no active clients'}
+        {res.results.map((r: any, i: number) => <div key={i} style={{ padding: '3px 0', color: r.skipped ? '#9ca3af' : '#111827' }}>{r.client}: {r.skipped ? 'skipped (' + r.skipped + ')' : `${r.invoice_no} · ${money(r.amount, r.currency)} · due ${r.due_on}${r.created ? ' · created' : ' · preview only'}`}{r.error ? ' · ' + r.error : ''}</div>)}</div>}
+    </div>)
 }
 
 function NewClient({ plans, onDone, setMsg }: any) {
@@ -134,7 +151,7 @@ function Plans({ plans, reload, setMsg }: any) {
     <div style={{ ...card, overflowX: 'auto' }}>
       <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Leave a limit empty for unlimited. Prices are per month. A client can also have its own custom price.</div>
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead><tr>{['Plan', 'Price / month', 'Currency', 'Max entities', 'Max users', 'Active', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Plan', 'Price / month', 'Currency', 'Max entities', 'Max users', 'Extra user / month', 'Extra entity / month', 'Active', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((p, i) => (
             <tr key={p.id}>
@@ -143,6 +160,8 @@ function Plans({ plans, reload, setMsg }: any) {
               <td style={td}><input style={{ ...inp, width: 70 }} value={p.currency} onChange={e => set(i, 'currency', e.target.value.toUpperCase())} /></td>
               <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.max_entities ?? ''} onChange={e => set(i, 'max_entities', e.target.value)} /></td>
               <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.max_users ?? ''} onChange={e => set(i, 'max_users', e.target.value)} /></td>
+              <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.extra_user_price ?? ''} onChange={e => set(i, 'extra_user_price', e.target.value)} /></td>
+              <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.extra_entity_price ?? ''} onChange={e => set(i, 'extra_entity_price', e.target.value)} /></td>
               <td style={td}><input type="checkbox" checked={p.is_active} onChange={e => set(i, 'is_active', e.target.checked)} /></td>
               <td style={td}><button style={btn()} onClick={() => save(p)}>Save</button></td>
             </tr>))}
@@ -152,6 +171,8 @@ function Plans({ plans, reload, setMsg }: any) {
             <td style={td}><input style={{ ...inp, width: 70 }} value={nw.currency} onChange={e => setNw({ ...nw, currency: e.target.value.toUpperCase() })} /></td>
             <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.max_entities} onChange={e => setNw({ ...nw, max_entities: e.target.value })} /></td>
             <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.max_users} onChange={e => setNw({ ...nw, max_users: e.target.value })} /></td>
+            <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.extra_user_price || ''} onChange={e => setNw({ ...nw, extra_user_price: e.target.value })} /></td>
+            <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.extra_entity_price || ''} onChange={e => setNw({ ...nw, extra_entity_price: e.target.value })} /></td>
             <td style={td}></td>
             <td style={td}><button style={btn(false)} onClick={() => nw.name && save(nw)}>Add plan</button></td>
           </tr>
@@ -182,7 +203,7 @@ function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
       {msg && <div style={{ background: '#fef2f2', color: '#991b1b', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{msg}</div>}
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-        {[['Entities', `${c.entities}${p?.max_entities != null ? ' / ' + p.max_entities : ''}`], ['Users', `${c.users}${p?.max_users != null ? ' / ' + p.max_users : ''}`], ['Requests', String(c.requests)], ['Approved spend', moneyMap(c.spend)], ['Last activity', c.last_activity ? String(c.last_activity).slice(0, 10) : '—'], ['Outstanding', c.billing.outstanding ? money(c.billing.outstanding, c.price_currency) : '0']].map(([l, v]) => (
+        {[['Entities', `${c.entities}${p?.max_entities != null ? ' / ' + (p.max_entities + (c.extra_entities || 0)) : ''}`], ['Users', `${c.users}${p?.max_users != null ? ' / ' + (p.max_users + (c.extra_users || 0)) : ''}`], ['Requests', String(c.requests)], ['Approved spend', moneyMap(c.spend)], ['Last activity', c.last_activity ? String(c.last_activity).slice(0, 10) : '—'], ['Outstanding', c.billing.outstanding ? money(c.billing.outstanding, c.price_currency) : '0']].map(([l, v]) => (
           <div key={l} style={{ ...card, flex: '1 1 150px', padding: 12 }}><div style={{ fontSize: 11, color: '#6b7280', fontWeight: 600 }}>{l.toUpperCase()}</div><div style={{ fontSize: 16, fontWeight: 700, marginTop: 3 }}>{v}</div></div>))}
       </div>
 

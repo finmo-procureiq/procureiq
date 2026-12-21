@@ -104,6 +104,12 @@ export default function UsersPage() {
     setter(current.includes(cid) ? current.filter(c => c !== cid) : [...current, cid])
   }
 
+  function limitOrAlert(msg: string) {
+    if (msg.includes('PLAN_LIMIT')) {
+      if (confirm(msg.replace(/^.*PLAN_LIMIT_\w+:\s*/, '') + '\n\nOpen Billing to request and pay for an extra user?')) window.location.href = '/billing'
+    } else alert('Error: ' + msg)
+  }
+
   async function handleAdd() {
     if (!addForm.email || !addForm.roles.length || !addForm.company_ids.length) return
     setSaving(true)
@@ -116,13 +122,14 @@ export default function UsersPage() {
         setSaving(false); return
       }
       for (const cid of addForm.company_ids) {
-        await supabase.from('company_members').upsert({
+        const { error: upErr } = await supabase.from('company_members').upsert({
           user_id: profile.id, company_id: cid,
           roles: addForm.roles,
           department: addForm.department || null,
           manages_department: addForm.manages_department === true,
           is_active: true,
         }, { onConflict: 'user_id,company_id' })
+        if (upErr) { limitOrAlert(upErr.message); setSaving(false); return }
       }
       setShowAdd(false)
       setAddForm({ email: '', company_ids: [], department: '', roles: [], manages_department: false })
@@ -152,13 +159,14 @@ export default function UsersPage() {
 
       // Add new entity memberships
       for (const cid of toAdd) {
-        await supabase.from('company_members').upsert({
+        const { error: upErr } = await supabase.from('company_members').upsert({
           user_id: editUser.user_id, company_id: cid,
           roles: editForm.roles,
           department: editForm.department || null,
           manages_department: editForm.manages_department === true,
           is_active: true,
         }, { onConflict: 'user_id,company_id' })
+        if (upErr) { limitOrAlert(upErr.message); setSaving(false); return }
       }
 
       // Remove entity access

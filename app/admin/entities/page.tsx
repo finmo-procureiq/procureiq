@@ -36,7 +36,8 @@ export default function EntitiesPage() {
       const error = res.ok ? null : { message: data.error || 'Failed' }
 
       if (error) {
-        alert('Error creating entity: ' + error.message)
+        if (String(error.message).includes('PLAN_LIMIT')) { if (confirm(String(error.message).replace(/^.*PLAN_LIMIT_\w+:\s*/, '') + '\n\nOpen Billing to request and pay for an extra entity?')) window.location.href = '/billing' }
+        else alert('Error creating entity: ' + error.message)
       } else {
         setEntities(prev => [...prev, data])
         setShowForm(false)

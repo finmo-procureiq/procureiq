@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ownerCtx } from '@/lib/owner'
+import { generateMonthlyInvoices, applyAddon } from '@/lib/billing'
 
 export const dynamic = 'force-dynamic'
 const today = () => new Date().toISOString().slice(0, 10)
@@ -114,20 +115,27 @@ export async function POST(req: NextRequest) {
           amount: Number(b.amount), currency: b.currency || 'INR', issued_on: b.issued_on || today(), due_on: b.due_on, notes: b.notes || null })
         return error ? fail(error.message.includes('duplicate') ? 'That invoice number already exists for this client' : error.message) : NextResponse.json({ ok: true })
       }
+      case 'invoice_run': {
+        return NextResponse.json(await generateMonthlyInvoices(svc, { dryRun: b.dryRun !== false }))
+      }
       case 'invoice_paid': {
-        const { data: inv } = await svc.from('client_invoices').select('amount').eq('id', b.id).maybeSingle()
+        const { data: inv } = await svc.from('client_invoices').select('*').eq('id', b.id).maybeSingle()
         if (!inv) return fail('Invoice not found', 404)
+        if (inv.status !== 'paid') await applyAddon(svc, inv, 1)
         await svc.from('client_invoices').update({ status: 'paid', paid_on: b.paid_on || today(), paid_amount: num(b.paid_amount) ?? inv.amount, payment_ref: b.payment_ref || null }).eq('id', b.id)
         return NextResponse.json({ ok: true })
       }
       case 'invoice_void': { await svc.from('client_invoices').update({ status: 'void' }).eq('id', b.id); return NextResponse.json({ ok: true }) }
-      case 'invoice_reopen': { await svc.from('client_invoices').update({ status: 'issued', paid_on: null, paid_amount: null, payment_ref: null }).eq('id', b.id); return NextResponse.json({ ok: true }) }
+      case 'invoice_reopen': {
+        const { data: inv } = await svc.from('client_invoices').select('*').eq('id', b.id).maybeSingle()
+        if (inv?.status === 'paid') await applyAddon(svc, inv, -1)
+        await svc.from('client_invoices').update({ status: 'issued', paid_on: null, paid_amount: null, payment_ref: null }).eq('id', b.id); return NextResponse.json({ ok: true }) }
       case 'settings_save': {
         await svc.from('platform_settings').upsert({ key: 'bank_details', value: String(b.bank_details || '').slice(0, 2000), updated_at: new Date().toISOString() }, { onConflict: 'key' })
         return NextResponse.json({ ok: true })
       }
       case 'plan_save': {
-        const rec: any = { name: String(b.name || '').trim(), price_monthly: Number(b.price_monthly || 0), currency: b.currency || 'INR', max_entities: num(b.max_entities), max_users: num(b.max_users), is_active: b.is_active !== false }
+        const rec: any = { name: String(b.name || '').trim(), price_monthly: Number(b.price_monthly || 0), currency: b.currency || 'INR', max_entities: num(b.max_entities), max_users: num(b.max_users), extra_user_price: Number(b.extra_user_price || 0), extra_entity_price: Number(b.extra_entity_price || 0), is_active: b.is_active !== false }
         if (!rec.name) return fail('Plan name is required')
         const r = b.id ? await svc.from('plans').update(rec).eq('id', b.id) : await svc.from('plans').insert(rec)
         return r.error ? fail(r.error.message) : NextResponse.json({ ok: true })
