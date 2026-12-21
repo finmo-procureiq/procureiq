@@ -6,7 +6,7 @@ const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://procureiq-gdja.onrende
 export const metadata: Metadata = {
   title: 'ProcureIQ | Procurement approvals, without the chasing',
   description: 'ProcureIQ is a procurement and approval platform for finance teams: multi-entity purchase requests, maker-checker approvals, supplier management, payables tracking and accounting integration.',
-  keywords: ['ProcureIQ', 'procurement software', 'purchase approval workflow', 'maker checker', 'accounts payable', 'multi-entity approvals', 'Xero integration'],
+  keywords: ['ProcureIQ', 'procurement software', 'purchase approval workflow', 'maker checker', 'accounts payable', 'multi-entity approvals'],
   alternates: { canonical: SITE },
   openGraph: { title: 'ProcureIQ | Procurement approvals, without the chasing', description: 'Raise, approve and pay purchase requests across entities, with every step recorded.', url: SITE, siteName: 'ProcureIQ', type: 'website' },
   twitter: { card: 'summary_large_image', title: 'ProcureIQ', description: 'Procurement approvals, without the chasing.' },
@@ -18,7 +18,7 @@ const FEATURES = [
   { i: '✅', t: 'Maker-checker approvals', d: 'Configurable L1 to L3 approval chains based on amount and department, with reminders, escalation and delegation so nothing stalls.' },
   { i: '🧾', t: 'Supplier management', d: 'Onboard and approve suppliers once, keep their details in one place and make sure every request names who is being paid and why.' },
   { i: '📊', t: 'Live spend and payables', d: 'Spend by department, entity and period, top suppliers and payables ageing, with CSV and PowerPoint downloads for management.' },
-  { i: '🔗', t: 'Posts to your accounting system', d: 'Approved bills go to Xero against the right ledger account, with the invoice attached, as a draft or ready for payment.' },
+  { i: '🔗', t: 'Posts to your accounting system', d: 'Approved bills go to your accounting system against the right ledger account, with the invoice attached, as a draft or ready for payment.' },
   { i: '🛡️', t: 'Audit trail and access control', d: 'Every action is recorded. Role-based access means people only see the screens and entities they are meant to.' },
 ]
 
@@ -32,7 +32,7 @@ const STEPS = [
 const FAQ = [
   { q: 'Who is ProcureIQ for?', a: 'Finance and operations teams that approve spend across one or more companies and want a clear, auditable path from request to payment, without chasing people over email and spreadsheets.' },
   { q: 'Can it handle more than one company or currency?', a: 'Yes. Each entity has its own users, roles, departments and currency. Management can view the whole group together, converted to a single reporting currency.' },
-  { q: 'Which accounting systems does it connect to?', a: 'Xero is supported today. Approved bills are pushed to the right organisation and ledger account with the documents attached. Other systems can be added as needed.' },
+  { q: 'Can it connect to our accounting system?', a: 'Yes. Approved bills can be pushed to your accounting system against the right ledger account with the supporting documents attached. Get in touch to confirm your system is supported.' },
   { q: 'How do people sign in?', a: 'With their company Google account. Access is limited to people an administrator has added, and each person only sees what their role allows.' },
   { q: 'Is our data safe?', a: 'Data is stored in a managed database with row-level security, attachments are kept private and every action is recorded in an audit log.' },
   { q: 'How do I get started or see a demo?', a: 'Send us a message using the form below and we will get back to you by email.' },
@@ -210,7 +210,7 @@ export default function HomePage() {
           <div className="hp-panel hp-p1">
             <h3>Connected to the tools you use</h3>
             <ul>
-              <li>Xero: approved bills posted to the right organisation and ledger account</li>
+              <li>Accounting system: approved bills posted to the right ledger account</li>
               <li>Invoices attached automatically to every bill pushed</li>
               <li>Google sign-in for your team</li>
               <li>Email alerts for approvals, reminders and escalations</li>
