@@ -36,7 +36,17 @@ export async function GET(req: Request) {
         })
       }
     } catch {}
-    return NextResponse.json({ roles, role: roles[0] || '', ov })
+    // Platform owner flag, and whether this user's client account is suspended/closed (owners are never blocked)
+    const { data: own } = await service.from('platform_owners').select('user_id').eq('user_id', user.id).maybeSingle()
+    let suspended = false
+    if (!own && companyId) {
+      const { data: link } = await service.from('client_companies').select('client_id').eq('company_id', companyId).maybeSingle()
+      if (link) {
+        const { data: cl } = await service.from('clients').select('status').eq('id', link.client_id).maybeSingle()
+        suspended = !!cl && ['suspended', 'closed'].includes(cl.status)
+      }
+    }
+    return NextResponse.json({ roles, role: roles[0] || '', ov, owner: !!own, suspended })
   } catch {
     return NextResponse.json({ roles: [], role: '' })
   }

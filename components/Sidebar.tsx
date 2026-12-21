@@ -15,6 +15,7 @@ export default function Sidebar() {
   const [userRoles, setUserRoles] = useState<string[]>([])
   const [rolesLoaded, setRolesLoaded] = useState(false)
   const [ov, setOv] = useState<Record<string, boolean>>({})
+  const [isOwner, setIsOwner] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const pathname = usePathname()
   const supabase = createClient()
@@ -43,7 +44,7 @@ export default function Sidebar() {
       const activeId = localStorage.getItem('activeCompanyId') || ''
       const roleRes = await fetch('/api/companies/my-role?companyId=' + activeId)
         .then(r => r.json()).catch(() => ({}))
-      setOv(roleRes?.ov || {})
+      setOv(roleRes?.ov || {}); setIsOwner(!!roleRes?.owner)
       setUserRoles(Array.isArray(roleRes?.roles) ? roleRes.roles : [])
       setRolesLoaded(true)
     } catch(e) { console.error(e) }
@@ -127,6 +128,9 @@ export default function Sidebar() {
 
         {can('/audit') && <SectionLabel label="COMPLIANCE" />}
         {can('/audit') && <NavLink href="/audit" label="Audit Trail" pathname={pathname} />}
+
+        {isOwner && <SectionLabel label="PLATFORM OWNER" />}
+        {isOwner && <NavLink href="/owner" label="Clients & Billing" pathname={pathname} />}
 
         {can('/admin') && <SectionLabel label="ADMIN" />}
         {can('/admin') && <NavLink href="/admin/users" label="Users & Roles" pathname={pathname} />}

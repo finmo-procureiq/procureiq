@@ -1,0 +1,245 @@
+'use client'
+import { useEffect, useState } from 'react'
+
+const money = (n: number, c: string) => { try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: c || 'INR', maximumFractionDigits: 0 }).format(n) } catch { return `${c} ${n}` } }
+const moneyMap = (m: Record<string, number> | undefined) => { const e = Object.entries(m || {}).filter(([, v]) => v); return e.length ? e.map(([c, v]) => money(v, c)).join(' + ') : '0' }
+const BADGE: Record<string, [string, string, string]> = {
+  paid_up: ['Paid up', '#dcfce7', '#166534'], due: ['Invoice due', '#fef9c3', '#854d0e'], overdue: ['Overdue', '#fee2e2', '#991b1b'], no_invoices: ['No invoices', '#f3f4f6', '#4b5563'],
+  active: ['Active', '#dcfce7', '#166534'], trial: ['Trial', '#dbeafe', '#1e40af'], suspended: ['Suspended', '#fee2e2', '#991b1b'], closed: ['Closed', '#f3f4f6', '#4b5563'],
+  issued: ['Issued', '#fef9c3', '#854d0e'], paid: ['Paid', '#dcfce7', '#166534'], void: ['Void', '#f3f4f6', '#4b5563'] }
+const Badge = ({ k }: { k: string }) => { const b = BADGE[k] || [k, '#f3f4f6', '#4b5563']; return <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 999, background: b[1], color: b[2] }}>{b[0]}</span> }
+const inp: any = { padding: '8px 10px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 13, width: '100%', boxSizing: 'border-box' }
+const btn = (primary = true): any => ({ padding: '8px 14px', borderRadius: 8, border: primary ? 'none' : '1px solid #d1d5db', background: primary ? '#7c3aed' : '#fff', color: primary ? '#fff' : '#374151', fontSize: 13, fontWeight: 600, cursor: 'pointer' })
+const card: any = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: 16 }
+const th: any = { textAlign: 'left', fontSize: 11, color: '#6b7280', fontWeight: 600, padding: '8px 10px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }
+const td: any = { padding: '10px', fontSize: 13, borderBottom: '1px solid #f3f4f6', verticalAlign: 'top' }
+
+async function api(body: any) {
+  const r = await fetch('/api/owner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Failed'); return j
+}
+
+export default function OwnerPage() {
+  const [tab, setTab] = useState<'clients' | 'plans'>('clients')
+  const [d, setD] = useState<any>(null)
+  const [denied, setDenied] = useState(false)
+  const [sel, setSel] = useState<string | null>(null)
+  const [msg, setMsg] = useState('')
+
+  async function load() {
+    const r = await fetch('/api/owner?view=overview')
+    if (r.status === 403) { setDenied(true); return }
+    setD(await r.json())
+  }
+  useEffect(() => { load() }, [])
+
+  if (denied) return <div style={{ padding: 32 }}>This area is not available.</div>
+  if (!d) return <div style={{ padding: 32, color: '#6b7280' }}>Loading…</div>
+  if (sel) return <ClientView id={sel} onBack={() => { setSel(null); load() }} />
+
+  const t = d.totals
+  const kpi = (label: string, v: string, tone = '#111827') => (<div style={{ ...card, flex: '1 1 170px' }}><div style={{ fontSize: 11, color: '#6b7280', fontWeight: 600 }}>{label}</div><div style={{ fontSize: 20, fontWeight: 700, color: tone, marginTop: 4 }}>{v}</div></div>)
+
+  return (
+    <div style={{ padding: 28, maxWidth: 1200 }}>
+      <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Clients &amp; Billing</h1>
+      <p style={{ color: '#6b7280', fontSize: 14, margin: '4px 0 16px' }}>Platform owner view: every client organisation, what they use, and whether they have paid.</p>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
+        {kpi('CLIENTS', `${t.clients} (${t.active} active, ${t.trial} trial)`)}
+        {kpi('MONTHLY RECURRING', moneyMap(t.mrr), '#7c3aed')}
+        {kpi('OUTSTANDING', moneyMap(t.outstanding), '#854d0e')}
+        {kpi('OVERDUE', moneyMap(t.overdue), Object.keys(t.overdue).length ? '#991b1b' : '#166534')}
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button style={btn(tab === 'clients')} onClick={() => setTab('clients')}>Clients</button>
+        <button style={btn(tab === 'plans')} onClick={() => setTab('plans')}>Plans &amp; pricing</button>
+      </div>
+      {msg && <div style={{ background: '#fef2f2', color: '#991b1b', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{msg}</div>}
+
+      {tab === 'clients' && <>
+        <div style={{ ...card, overflowX: 'auto', padding: 0 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr>{['Client', 'Status', 'Plan', 'Price / month', 'Entities', 'Users', 'Requests', 'Last activity', 'Billing', 'Outstanding'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+            <tbody>
+              {d.clients.map((c: any) => {
+                const p = c.plan; const eOver = p?.max_entities != null && c.entities > p.max_entities; const uOver = p?.max_users != null && c.users > p.max_users
+                return (
+                  <tr key={c.id} onClick={() => setSel(c.id)} style={{ cursor: 'pointer' }}>
+                    <td style={{ ...td, fontWeight: 600, color: '#4c1d95' }}>{c.name}{c.contact_name ? <div style={{ fontWeight: 400, fontSize: 11, color: '#9ca3af' }}>{c.contact_name}</div> : null}</td>
+                    <td style={td}><Badge k={c.status} /></td>
+                    <td style={td}>{p?.name || <span style={{ color: '#9ca3af' }}>No plan</span>}</td>
+                    <td style={td}>{c.monthly_price ? money(c.monthly_price, c.price_currency) : <span style={{ color: '#9ca3af' }}>Not set</span>}</td>
+                    <td style={{ ...td, color: eOver ? '#991b1b' : undefined, fontWeight: eOver ? 700 : 400 }}>{c.entities}{p?.max_entities != null ? ` / ${p.max_entities}` : ''}</td>
+                    <td style={{ ...td, color: uOver ? '#991b1b' : undefined, fontWeight: uOver ? 700 : 400 }}>{c.users}{p?.max_users != null ? ` / ${p.max_users}` : ''}</td>
+                    <td style={td}>{c.requests}</td>
+                    <td style={td}>{c.last_activity ? String(c.last_activity).slice(0, 10) : '—'}</td>
+                    <td style={td}><Badge k={c.billing.state} /></td>
+                    <td style={td}>{c.billing.outstanding ? money(c.billing.outstanding, c.price_currency) : '—'}</td>
+                  </tr>)
+              })}
+            </tbody>
+          </table>
+        </div>
+        <NewClient plans={d.plans} onDone={(id: string) => { load(); setSel(id) }} setMsg={setMsg} />
+      </>}
+
+      {tab === 'plans' && <Plans plans={d.plans} reload={load} setMsg={setMsg} />}
+    </div>
+  )
+}
+
+function NewClient({ plans, onDone, setMsg }: any) {
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState<any>({ name: '', contact_name: '', contact_email: '', plan_id: '', status: 'trial' })
+  if (!open) return <div style={{ marginTop: 14 }}><button style={btn()} onClick={() => setOpen(true)}>＋ Add client</button></div>
+  return (
+    <div style={{ ...card, marginTop: 14, maxWidth: 640 }}>
+      <div style={{ fontWeight: 700, marginBottom: 10 }}>New client</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <input style={inp} placeholder="Company name *" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
+        <input style={inp} placeholder="Contact person" value={f.contact_name} onChange={e => setF({ ...f, contact_name: e.target.value })} />
+        <input style={inp} placeholder="Contact email" value={f.contact_email} onChange={e => setF({ ...f, contact_email: e.target.value })} />
+        <select style={inp} value={f.plan_id} onChange={e => setF({ ...f, plan_id: e.target.value })}><option value="">No plan yet</option>{plans.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select style={inp} value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="trial">Trial</option><option value="active">Active</option></select>
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <button style={btn()} onClick={async () => { try { const r = await api({ action: 'client_save', ...f }); onDone(r.id) } catch (e: any) { setMsg(e.message) } }}>Create client</button>
+        <button style={btn(false)} onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+      <div style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>After creating, add their first entity and ask their admin to sign in once with Google, then give them the Admin role from Users &amp; Roles.</div>
+    </div>)
+}
+
+function Plans({ plans, reload, setMsg }: any) {
+  const [rows, setRows] = useState<any[]>(plans.map((p: any) => ({ ...p })))
+  const [nw, setNw] = useState<any>({ name: '', price_monthly: '', currency: 'INR', max_entities: '', max_users: '' })
+  const save = async (p: any) => { try { await api({ action: 'plan_save', ...p }); setMsg(''); reload() } catch (e: any) { setMsg(e.message) } }
+  const set = (i: number, k: string, v: any) => setRows(r => r.map((x, j) => j === i ? { ...x, [k]: v } : x))
+  return (
+    <div style={{ ...card, overflowX: 'auto' }}>
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Leave a limit empty for unlimited. Prices are per month. A client can also have its own custom price.</div>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead><tr>{['Plan', 'Price / month', 'Currency', 'Max entities', 'Max users', 'Active', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((p, i) => (
+            <tr key={p.id}>
+              <td style={td}><input style={inp} value={p.name} onChange={e => set(i, 'name', e.target.value)} /></td>
+              <td style={td}><input style={inp} type="number" value={p.price_monthly ?? ''} onChange={e => set(i, 'price_monthly', e.target.value)} /></td>
+              <td style={td}><input style={{ ...inp, width: 70 }} value={p.currency} onChange={e => set(i, 'currency', e.target.value.toUpperCase())} /></td>
+              <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.max_entities ?? ''} onChange={e => set(i, 'max_entities', e.target.value)} /></td>
+              <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.max_users ?? ''} onChange={e => set(i, 'max_users', e.target.value)} /></td>
+              <td style={td}><input type="checkbox" checked={p.is_active} onChange={e => set(i, 'is_active', e.target.checked)} /></td>
+              <td style={td}><button style={btn()} onClick={() => save(p)}>Save</button></td>
+            </tr>))}
+          <tr>
+            <td style={td}><input style={inp} placeholder="New plan name" value={nw.name} onChange={e => setNw({ ...nw, name: e.target.value })} /></td>
+            <td style={td}><input style={inp} type="number" value={nw.price_monthly} onChange={e => setNw({ ...nw, price_monthly: e.target.value })} /></td>
+            <td style={td}><input style={{ ...inp, width: 70 }} value={nw.currency} onChange={e => setNw({ ...nw, currency: e.target.value.toUpperCase() })} /></td>
+            <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.max_entities} onChange={e => setNw({ ...nw, max_entities: e.target.value })} /></td>
+            <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.max_users} onChange={e => setNw({ ...nw, max_users: e.target.value })} /></td>
+            <td style={td}></td>
+            <td style={td}><button style={btn(false)} onClick={() => nw.name && save(nw)}>Add plan</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>)
+}
+
+function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
+  const [d, setD] = useState<any>(null)
+  const [msg, setMsg] = useState('')
+  const [f, setF] = useState<any>(null)
+  const [inv, setInv] = useState<any>({ invoice_no: '', period_label: '', amount: '', due_on: '', currency: 'INR' })
+  const [ent, setEnt] = useState<any>({ name: '', code: '', currency: 'INR', country: '' })
+  const [paying, setPaying] = useState<string | null>(null)
+  const [pay, setPay] = useState<any>({ paid_on: new Date().toISOString().slice(0, 10), payment_ref: '' })
+
+  async function load() { const j = await (await fetch('/api/owner?view=client&id=' + id)).json(); setD(j); setF((x: any) => x || { ...j.client }) ; setInv((x: any) => ({ ...x, currency: j.client.price_currency || 'INR' })) }
+  useEffect(() => { load() }, [id])
+  const run = async (body: any, ok?: () => void) => { try { await api(body); setMsg(''); ok?.(); await load() } catch (e: any) { setMsg(e.message) } }
+  if (!d || !f) return <div style={{ padding: 32, color: '#6b7280' }}>Loading…</div>
+  const c = d.client, p = c.plan
+
+  return (
+    <div style={{ padding: 28, maxWidth: 1100 }}>
+      <button style={btn(false)} onClick={onBack}>← All clients</button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0' }}><h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>{c.name}</h1><Badge k={c.status} /><Badge k={c.billing.state} /></div>
+      {msg && <div style={{ background: '#fef2f2', color: '#991b1b', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{msg}</div>}
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        {[['Entities', `${c.entities}${p?.max_entities != null ? ' / ' + p.max_entities : ''}`], ['Users', `${c.users}${p?.max_users != null ? ' / ' + p.max_users : ''}`], ['Requests', String(c.requests)], ['Approved spend', moneyMap(c.spend)], ['Last activity', c.last_activity ? String(c.last_activity).slice(0, 10) : '—'], ['Outstanding', c.billing.outstanding ? money(c.billing.outstanding, c.price_currency) : '0']].map(([l, v]) => (
+          <div key={l} style={{ ...card, flex: '1 1 150px', padding: 12 }}><div style={{ fontSize: 11, color: '#6b7280', fontWeight: 600 }}>{l.toUpperCase()}</div><div style={{ fontSize: 16, fontWeight: 700, marginTop: 3 }}>{v}</div></div>))}
+      </div>
+
+      <div style={{ ...card, marginBottom: 16 }}>
+        <div style={{ fontWeight: 700, marginBottom: 10 }}>Account &amp; pricing</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 10 }}>
+          <label style={{ fontSize: 12 }}>Name<input style={inp} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
+          <label style={{ fontSize: 12 }}>Contact person<input style={inp} value={f.contact_name || ''} onChange={e => setF({ ...f, contact_name: e.target.value })} /></label>
+          <label style={{ fontSize: 12 }}>Contact email<input style={inp} value={f.contact_email || ''} onChange={e => setF({ ...f, contact_email: e.target.value })} /></label>
+          <label style={{ fontSize: 12 }}>Plan<select style={inp} value={f.plan_id || ''} onChange={e => setF({ ...f, plan_id: e.target.value })}><option value="">No plan</option>{d.plans.map((x: any) => <option key={x.id} value={x.id}>{x.name}{x.price_monthly ? ` (${money(x.price_monthly, x.currency)})` : ''}</option>)}</select></label>
+          <label style={{ fontSize: 12 }}>Custom price / month (optional)<input style={inp} type="number" value={f.custom_price ?? ''} onChange={e => setF({ ...f, custom_price: e.target.value })} /></label>
+          <label style={{ fontSize: 12 }}>Status<select style={inp} value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="trial">Trial</option><option value="active">Active</option><option value="suspended">Suspended (blocks their users)</option><option value="closed">Closed</option></select></label>
+        </div>
+        <label style={{ fontSize: 12, display: 'block', marginTop: 10 }}>Notes<textarea style={{ ...inp, height: 54 }} value={f.notes || ''} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
+        <button style={{ ...btn(), marginTop: 10 }} onClick={() => run({ action: 'client_save', id, ...f })}>Save changes</button>
+        {f.status === 'suspended' && <span style={{ fontSize: 12, color: '#991b1b', marginLeft: 10 }}>While suspended, this client&apos;s users see an &ldquo;Account on hold&rdquo; screen.</span>}
+      </div>
+
+      <div style={{ ...card, marginBottom: 16, overflowX: 'auto' }}>
+        <div style={{ fontWeight: 700, marginBottom: 10 }}>Invoices &amp; payments</div>
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead><tr>{['Invoice', 'Period', 'Amount', 'Issued', 'Due', 'Status', 'Paid on', 'Reference', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {d.invoices.length === 0 && <tr><td style={td} colSpan={9}><span style={{ color: '#9ca3af' }}>No invoices yet.</span></td></tr>}
+            {d.invoices.map((i: any) => {
+              const overdue = i.status === 'issued' && i.due_on < new Date().toISOString().slice(0, 10)
+              return (<tr key={i.id}>
+                <td style={{ ...td, fontWeight: 600 }}>{i.invoice_no}</td><td style={td}>{i.period_label || '—'}</td><td style={td}>{money(i.amount, i.currency)}</td>
+                <td style={td}>{i.issued_on}</td><td style={{ ...td, color: overdue ? '#991b1b' : undefined, fontWeight: overdue ? 700 : 400 }}>{i.due_on}{overdue ? ' (overdue)' : ''}</td>
+                <td style={td}><Badge k={i.status} /></td><td style={td}>{i.paid_on || '—'}</td><td style={td}>{i.payment_ref || '—'}</td>
+                <td style={td}>
+                  {i.status === 'issued' && (paying === i.id ? (
+                    <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <input type="date" style={{ ...inp, width: 130 }} value={pay.paid_on} onChange={e => setPay({ ...pay, paid_on: e.target.value })} />
+                      <input style={{ ...inp, width: 120 }} placeholder="Reference" value={pay.payment_ref} onChange={e => setPay({ ...pay, payment_ref: e.target.value })} />
+                      <button style={btn()} onClick={() => run({ action: 'invoice_paid', id: i.id, ...pay }, () => setPaying(null))}>Confirm</button>
+                    </span>) : <><button style={btn()} onClick={() => setPaying(i.id)}>Mark paid</button> <button style={btn(false)} onClick={() => confirm('Void this invoice?') && run({ action: 'invoice_void', id: i.id })}>Void</button></>)}
+                  {i.status === 'paid' && <button style={btn(false)} onClick={() => run({ action: 'invoice_reopen', id: i.id })}>Undo</button>}
+                </td></tr>)
+            })}
+          </tbody>
+        </table>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8, marginTop: 12 }}>
+          <input style={inp} placeholder="Invoice no. *" value={inv.invoice_no} onChange={e => setInv({ ...inv, invoice_no: e.target.value })} />
+          <input style={inp} placeholder="Period e.g. Jan 2027" value={inv.period_label} onChange={e => setInv({ ...inv, period_label: e.target.value })} />
+          <input style={inp} type="number" placeholder="Amount *" value={inv.amount} onChange={e => setInv({ ...inv, amount: e.target.value })} />
+          <input style={{ ...inp }} value={inv.currency} onChange={e => setInv({ ...inv, currency: e.target.value.toUpperCase() })} />
+          <input style={inp} type="date" title="Due date" value={inv.due_on} onChange={e => setInv({ ...inv, due_on: e.target.value })} />
+          <button style={btn()} onClick={() => run({ action: 'invoice_add', client_id: id, ...inv }, () => setInv({ ...inv, invoice_no: '', amount: '', period_label: '' }))}>Add invoice</button>
+        </div>
+        <div style={{ fontSize: 12, color: '#6b7280', marginTop: 6 }}>Record the invoice you issued, then mark it paid when the money arrives. Overdue shows automatically after the due date.</div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ ...card, flex: '1 1 420px' }}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>Entities ({d.entities.length})</div>
+          {d.entities.map((e: any) => (<div key={e.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #f3f4f6', fontSize: 13 }}><span><strong>{e.name}</strong> <span style={{ color: '#9ca3af' }}>{e.code} · {e.currency}</span></span>
+            <button style={{ ...btn(false), padding: '3px 8px' }} onClick={() => confirm('Remove this entity from the client? Its data stays.') && run({ action: 'entity_unlink', client_id: id, company_id: e.id })}>Unlink</button></div>))}
+          {d.unlinked.length > 0 && <div style={{ marginTop: 10 }}><select style={inp} defaultValue="" onChange={e => e.target.value && run({ action: 'entity_link', client_id: id, company_id: e.target.value })}><option value="">Link an existing entity…</option>{d.unlinked.map((e: any) => <option key={e.id} value={e.id}>{e.name} ({e.code})</option>)}</select></div>}
+          <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600 }}>Create a new entity for this client</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 6, marginTop: 4 }}>
+            <input style={inp} placeholder="Entity name" value={ent.name} onChange={e => setEnt({ ...ent, name: e.target.value })} />
+            <input style={inp} placeholder="Code" value={ent.code} onChange={e => setEnt({ ...ent, code: e.target.value })} />
+            <input style={inp} placeholder="Currency" value={ent.currency} onChange={e => setEnt({ ...ent, currency: e.target.value.toUpperCase() })} />
+          </div>
+          <button style={{ ...btn(), marginTop: 6 }} onClick={() => run({ action: 'entity_create', client_id: id, ...ent }, () => setEnt({ name: '', code: '', currency: 'INR', country: '' }))}>Create entity</button>
+        </div>
+        <div style={{ ...card, flex: '1 1 420px' }}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>Users ({d.users.length})</div>
+          {d.users.length === 0 && <div style={{ fontSize: 13, color: '#9ca3af' }}>No users yet.</div>}
+          {d.users.map((u: any) => (<div key={u.id} style={{ padding: '6px 0', borderBottom: '1px solid #f3f4f6', fontSize: 13 }}><strong>{u.name}</strong> <span style={{ color: '#9ca3af' }}>{u.email}</span><div style={{ fontSize: 11, color: '#7c3aed' }}>{u.roles.join(' · ')}</div></div>))}
+        </div>
+      </div>
+    </div>)
+}
