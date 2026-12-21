@@ -60,7 +60,7 @@ export default function Sidebar() {
     window.location.href = '/auth/login'
   }
 
-  if (pathname?.startsWith('/auth')) return null
+  if (pathname === '/' || pathname?.startsWith('/auth')) return null
 
   // Show a link only if the user's roles allow that screen.
   // Until roles load, show nothing sensitive (avoids a flash of admin links).

@@ -27,6 +27,11 @@ export async function middleware(request: NextRequest) {
   // Machine-to-machine cron endpoints authenticate with their own bearer secret.
   if (request.nextUrl.pathname.startsWith('/api/cron/')) return supabaseResponse
 
+  const path = request.nextUrl.pathname
+  // Public home page + contact form + SEO files are open to everyone; signed-in users on "/" go to their dashboard.
+  if (path === '/' && user) { const u = request.nextUrl.clone(); u.pathname = '/dashboard'; return NextResponse.redirect(u) }
+  if (path === '/' || path === '/api/contact' || path === '/sitemap.xml' || path === '/robots.txt') return supabaseResponse
+
   if (!user && !isAuthPage) {
     const url = request.nextUrl.clone()
     url.pathname = '/auth/login'

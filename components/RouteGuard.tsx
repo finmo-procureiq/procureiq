@@ -11,14 +11,14 @@ export default function RouteGuard({ children }: { children: React.ReactNode }) 
   const [roles, setRoles] = useState<string[] | null>(null)
 
   useEffect(() => {
-    if (pathname.startsWith('/auth')) return
+    if (pathname === '/' || pathname.startsWith('/auth')) return
     const id = localStorage.getItem('activeCompanyId') || ''
     fetch('/api/companies/my-role?companyId=' + id)
       .then(r => r.json()).then(d => setRoles(Array.isArray(d?.roles) ? d.roles : []))
       .catch(() => setRoles([]))
   }, [pathname])
 
-  if (pathname.startsWith('/auth')) return <>{children}</>
+  if (pathname === '/' || pathname.startsWith('/auth')) return <>{children}</>
   if (roles === null) return null // wait for roles, don't flash the screen
 
   if (!canAccess(pathname, roles)) {
