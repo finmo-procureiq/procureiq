@@ -115,6 +115,7 @@ export default function Sidebar() {
         {can('/suppliers') && <NavLink href="/suppliers" label="Suppliers" pathname={pathname} />}
         {can('/requests') && <NavLink href="/requests" label="My Requests" pathname={pathname} />}
         {can('/approvals') && <NavLink href="/approvals" label="Approvals" pathname={pathname} />}
+        {can('/assistant') && <NavLink href="/assistant" label="✨ Ask ProcureIQ" pathname={pathname} />}
         {can('/rejections') && <NavLink href="/rejections" label="Rejections" pathname={pathname} />}
 
         {any('/payments','/ap-aging','/reports','/analytics') && <SectionLabel label="FINANCE" />}

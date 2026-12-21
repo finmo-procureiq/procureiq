@@ -18,6 +18,15 @@ export default function ApprovalsPage() {
   const [acting, setActing] = useState(false)
   const [notes, setNotes] = useState('')
   const [showActionModal, setShowActionModal] = useState<{ request: any; action: 'approve' | 'reject' } | null>(null)
+  const [risk, setRisk] = useState<{ loading: boolean; flags: any[] }>({ loading: false, flags: [] })
+  useEffect(() => {
+    const id = showActionModal?.request?.purchase_order?.id
+    if (!id) { setRisk({ loading: false, flags: [] }); return }
+    let live = true
+    setRisk({ loading: true, flags: [] })
+    fetch('/api/ai/risk?po_id=' + id).then(r => r.json()).then(d => { if (live) setRisk({ loading: false, flags: d.flags || [] }) }).catch(() => live && setRisk({ loading: false, flags: [] }))
+    return () => { live = false }
+  }, [showActionModal])
   const [historyAll, setHistoryAll] = useState<any[]>([])
   const [sameLevel, setSameLevel] = useState<any[]>([])
   const [companiesMap, setCompaniesMap] = useState<Record<string, { code: string; currency: string; name: string }>>({})
@@ -583,6 +592,17 @@ export default function ApprovalsPage() {
               <strong>{showActionModal.request.purchase_order?.title}</strong><br/>
               {fmtAmt(showActionModal.request.purchase_order?.amount, showActionModal.request.purchase_order?.currency)} · {showActionModal.request.level}
             </p>
+
+            {showActionModal.action === 'approve' && (risk.loading ? <div style={{ fontSize:'12px', color:'#9ca3af', marginBottom:'12px' }}>✨ Checking the request…</div> : (
+              <div style={{ marginBottom:'16px' }}>
+                <div style={{ fontSize:'11px', color:'#7c3aed', fontWeight:600, marginBottom:'6px' }}>✨ AUTOMATIC CHECKS</div>
+                {risk.flags.length === 0 ? <div style={{ fontSize:'13px', color:'#16a34a' }}>✓ Nothing unusual found.</div> : risk.flags.map((f: any, i: number) => (
+                  <div key={i} style={{ fontSize:'13px', padding:'7px 10px', borderRadius:'8px', marginBottom:'5px',
+                    background: f.level === 'high' ? '#fef2f2' : f.level === 'medium' ? '#fffbeb' : '#f3f4f6',
+                    color: f.level === 'high' ? '#991b1b' : f.level === 'medium' ? '#92400e' : '#4b5563' }}>
+                    <strong>{f.level === 'high' ? '⚠ ' : ''}{f.title}.</strong> {f.detail}
+                  </div>))}
+              </div>))}
 
             {sameLevel.length > 0 && (
               <div style={{ marginBottom:'16px', padding:'10px 12px', background:'#f9fafb', borderRadius:'8px', fontSize:'13px' }}>
