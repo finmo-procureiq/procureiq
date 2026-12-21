@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browser'
+import Logo from '@/components/Logo'
 
 const FEATURES = [
   { icon: '🏢', title: 'One place for every entity', text: 'Each entity keeps its own approvers, departments and currency.' },
@@ -50,7 +51,7 @@ export default function LoginPage() {
         .lg-foot{font-size:clamp(11px,1.7vh,14px);opacity:.6}
         .lg-form{flex:.7;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
         .lg-card{width:100%;max-width:360px}
-        .lg-mlogo{display:none;text-align:center;margin-bottom:28px;font-size:28px;font-weight:700;color:#3C2B5A}
+        .lg-mlogo{display:none;justify-content:center;margin-bottom:28px}
         .lg-mlogo span{color:#9B72F5}
         .lg-title{font-size:26px;font-weight:700;color:#1f1535;letter-spacing:-.5px;margin:0 0 6px}
         .lg-desc{font-size:14.5px;color:#6b7280;margin:0 0 28px;line-height:1.5}
@@ -63,13 +64,12 @@ export default function LoginPage() {
         .lg-sep:before,.lg-sep:after{content:'';flex:1;height:1px;background:#e8e5f1}
         .lg-chips{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
         .lg-chip{font-size:11.5px;color:#5b4a85;background:#efeafb;padding:4px 10px;border-radius:20px;font-weight:500}
-        @media (max-width:900px){.lg-brand{display:none}.lg-mlogo{display:block}.lg-form{background:linear-gradient(160deg,#f6f4fb,#ece6fa)}}
+        @media (max-width:900px){.lg-brand{display:none}.lg-mlogo{display:flex}.lg-form{background:linear-gradient(160deg,#f6f4fb,#ece6fa)}}
       `}</style>
       <div className="lg-wrap">
         <div className="lg-brand">
           <div>
-            <div className="lg-logo">Procure<span>IQ</span></div>
-            <div className="lg-sub">Enterprise</div>
+            <Logo size={44} dark tagline />
           </div>
           <div>
             <h1 className="lg-h">Procurement approvals, without the chasing.</h1>
@@ -86,7 +86,7 @@ export default function LoginPage() {
 
         <div className="lg-form">
           <div className="lg-card">
-            <div className="lg-mlogo">Procure<span>IQ</span></div>
+            <div className="lg-mlogo"><Logo size={42} /></div>
             <h2 className="lg-title">Welcome back</h2>
             <p className="lg-desc">Sign in with your company Google account to continue.</p>
             {error && <div className="lg-err" role="alert">{error}</div>}

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import ContactForm from '@/components/ContactForm'
+import Logo from '@/components/Logo'
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://procureiq-gdja.onrender.com'
 
@@ -138,7 +139,7 @@ export default function HomePage() {
 
       <header className="hp-nav">
         <div className="hp-wrap">
-          <a href="/" className="hp-logo">Procure<span>IQ</span></a>
+          <a href="/" aria-label="ProcureIQ home"><Logo size={36} /></a>
           <nav className="hp-links" aria-label="Main">
             <a href="#features" className="hp-hide">Features</a>
             <a href="#how" className="hp-hide">How it works</a>
@@ -257,7 +258,7 @@ export default function HomePage() {
 
       <footer className="hp-foot">
         <div className="hp-wrap">
-          <span className="hp-logo">Procure<span>IQ</span></span>
+          <Logo size={32} dark />
           <span>© {new Date().getFullYear()} ProcureIQ. All rights reserved.</span>
           <a href="/auth/login" style={{ color: '#fff', fontWeight: 600 }}>Sign in →</a>
         </div>

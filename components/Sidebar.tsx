@@ -1,4 +1,5 @@
 'use client'
+import Logo from '@/components/Logo'
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/browser'
 import Link from 'next/link'
@@ -97,10 +98,7 @@ export default function Sidebar() {
         transition:'transform 0.25s ease',
       }}>
       <div style={{ padding:'20px 20px 16px', borderBottom:'1px solid rgba(255,255,255,0.1)' }}>
-        <div style={{ fontSize:'20px', fontWeight:'700', color:'#fff' }}>
-          Procure<span style={{ color:'#C4B0F0' }}>IQ</span>
-        </div>
-        <div style={{ fontSize:'10px', color:'rgba(255,255,255,0.4)', textTransform:'uppercase', letterSpacing:'1.5px', marginTop:'3px' }}>Enterprise</div>
+        <Logo size={34} dark tagline />
       </div>
 
 

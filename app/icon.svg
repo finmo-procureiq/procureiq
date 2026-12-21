@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="ProcureIQ">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2d1f47"/><stop offset="0.55" stop-color="#5b3fa0"/><stop offset="1" stop-color="#9B72F5"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#g)"/>
+  <path d="M22 49V17h13a10 10 0 0 1 0 20H22" fill="none" stroke="#fff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="46" cy="46" r="10" fill="#c6a9ff" stroke="#3C2B5A" stroke-width="2.5"/>
+  <path d="M41.5 46.2l3.4 3.4 6-6.8" fill="none" stroke="#2d1f47" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
