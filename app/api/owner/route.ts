@@ -66,12 +66,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ client: row(c), entities: mine, unlinked: free, users, invoices: (invoices || []).filter((i: any) => i.client_id === id), plans: plans || [] })
   }
 
+  const { data: setRow } = await svc.from('platform_settings').select('value').eq('key', 'bank_details').maybeSingle()
   const rows = (clients || []).map(row)
   const live = rows.filter((r: any) => ['active', 'trial'].includes(r.status))
   const mrr: Record<string, number> = {}; for (const r of live) if (r.status === 'active') mrr[r.price_currency] = (mrr[r.price_currency] || 0) + r.monthly_price
   const out: Record<string, number> = {}; const ovd: Record<string, number> = {}
   for (const i of invoices || []) { if (i.status !== 'issued') continue; out[i.currency] = (out[i.currency] || 0) + Number(i.amount); if (i.due_on < today()) ovd[i.currency] = (ovd[i.currency] || 0) + Number(i.amount) }
-  return NextResponse.json({ clients: rows, plans: plans || [], totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
+  return NextResponse.json({ bank_details: setRow?.value || '', clients: rows, plans: plans || [], totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
 }
 
 // POST { action, ... }  (platform owner only)
@@ -121,6 +122,10 @@ export async function POST(req: NextRequest) {
       }
       case 'invoice_void': { await svc.from('client_invoices').update({ status: 'void' }).eq('id', b.id); return NextResponse.json({ ok: true }) }
       case 'invoice_reopen': { await svc.from('client_invoices').update({ status: 'issued', paid_on: null, paid_amount: null, payment_ref: null }).eq('id', b.id); return NextResponse.json({ ok: true }) }
+      case 'settings_save': {
+        await svc.from('platform_settings').upsert({ key: 'bank_details', value: String(b.bank_details || '').slice(0, 2000), updated_at: new Date().toISOString() }, { onConflict: 'key' })
+        return NextResponse.json({ ok: true })
+      }
       case 'plan_save': {
         const rec: any = { name: String(b.name || '').trim(), price_monthly: Number(b.price_monthly || 0), currency: b.currency || 'INR', max_entities: num(b.max_entities), max_users: num(b.max_users), is_active: b.is_active !== false }
         if (!rec.name) return fail('Plan name is required')

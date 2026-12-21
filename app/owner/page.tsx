@@ -20,7 +20,7 @@ async function api(body: any) {
 }
 
 export default function OwnerPage() {
-  const [tab, setTab] = useState<'clients' | 'plans'>('clients')
+  const [tab, setTab] = useState<'clients' | 'plans' | 'bank'>('clients')
   const [d, setD] = useState<any>(null)
   const [denied, setDenied] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
@@ -53,6 +53,7 @@ export default function OwnerPage() {
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <button style={btn(tab === 'clients')} onClick={() => setTab('clients')}>Clients</button>
         <button style={btn(tab === 'plans')} onClick={() => setTab('plans')}>Plans &amp; pricing</button>
+        <button style={btn(tab === 'bank')} onClick={() => setTab('bank')}>Bank details</button>
       </div>
       {msg && <div style={{ background: '#fef2f2', color: '#991b1b', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{msg}</div>}
 
@@ -84,6 +85,7 @@ export default function OwnerPage() {
       </>}
 
       {tab === 'plans' && <Plans plans={d.plans} reload={load} setMsg={setMsg} />}
+      {tab === 'bank' && <Bank initial={d.bank_details} setMsg={setMsg} />}
     </div>
   )
 }
@@ -107,6 +109,19 @@ function NewClient({ plans, onDone, setMsg }: any) {
         <button style={btn(false)} onClick={() => setOpen(false)}>Cancel</button>
       </div>
       <div style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>After creating, add their first entity and ask their admin to sign in once with Google, then give them the Admin role from Users &amp; Roles.</div>
+    </div>)
+}
+
+function Bank({ initial, setMsg }: any) {
+  const [v, setV] = useState<string>(initial || '')
+  const [ok, setOk] = useState(false)
+  return (
+    <div style={{ ...card, maxWidth: 620 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>Bank details for client payments</div>
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Shown to each client&apos;s Admin on their Billing screen, next to unpaid invoices. Include account name, bank, account number, IFSC / SWIFT and any payment reference instructions.</div>
+      <textarea style={{ ...inp, height: 150, fontFamily: 'inherit' }} value={v} onChange={e => { setV(e.target.value); setOk(false) }} placeholder={'Account name:\nBank:\nAccount no.:\nIFSC / SWIFT:\nPlease quote the invoice number as the payment reference.'} />
+      <button style={{ ...btn(), marginTop: 10 }} onClick={async () => { try { await api({ action: 'settings_save', bank_details: v }); setOk(true); setMsg('') } catch (e: any) { setMsg(e.message) } }}>Save</button>
+      {ok && <span style={{ marginLeft: 10, fontSize: 12, color: '#166534' }}>Saved</span>}
     </div>)
 }
 

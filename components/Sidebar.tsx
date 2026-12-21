@@ -137,6 +137,7 @@ export default function Sidebar() {
         {can('/admin') && <NavLink href="/admin/matrix" label="Approval Matrix" pathname={pathname} />}
         {can('/admin') && <NavLink href="/admin/entities" label="Manage Entities" pathname={pathname} />}
         {can('/admin') && <NavLink href="/admin/departments" label="Manage Departments" pathname={pathname} />}
+        {can('/billing') && <NavLink href="/billing" label="Billing" pathname={pathname} />}
         {can('/admin') && <NavLink href="/admin/access" label="Access & Permissions" pathname={pathname} />}
         {can('/admin') && <NavLink href="/admin/delegation" label="Approver Delegation" pathname={pathname} />}
       </nav>
