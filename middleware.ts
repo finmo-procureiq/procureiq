@@ -30,7 +30,7 @@ export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname
   // Public home page + contact form + SEO files are open to everyone; signed-in users on "/" go to their dashboard.
   if (path === '/' && user) { const u = request.nextUrl.clone(); u.pathname = '/dashboard'; return NextResponse.redirect(u) }
-  if (path === '/' || path === '/api/contact' || path === '/sitemap.xml' || path === '/robots.txt') return supabaseResponse
+  if (path === '/' || path === '/api/contact' || path === '/sitemap.xml' || path === '/robots.txt' || path === '/googlefbc30e899b7baaff.html') return supabaseResponse
 
   if (!user && !isAuthPage) {
     const url = request.nextUrl.clone()
