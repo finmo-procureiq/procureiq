@@ -30,9 +30,27 @@ export function normaliseRoles(roles: string[]): string[] {
   })))
 }
 
-export function canAccess(path: string, roles: string[]): boolean {
+// Screens an admin may switch per role or per person (Admin screens stay Admin-only, always).
+export const SCREENS: { route: string; label: string }[] = [
+  { route: '/dashboard', label: 'Dashboard' },
+  { route: '/suppliers', label: 'Suppliers' },
+  { route: '/requests', label: 'My Requests' },
+  { route: '/approvals', label: 'Approvals' },
+  { route: '/assistant', label: 'Ask AI' },
+  { route: '/rejections', label: 'Rejections' },
+  { route: '/payments', label: 'Payments' },
+  { route: '/ap-aging', label: 'AP Aging' },
+  { route: '/reports', label: 'Reports' },
+  { route: '/analytics', label: 'Analytics' },
+  { route: '/audit', label: 'Audit Trail' },
+]
+export const ROLE_LIST = ['MAKER', 'L1', 'L2', 'L3', 'FINANCE', 'ADMIN'] as const
+
+// ov = this user's effective admin overrides, { '/payments': true, ... } (computed on the server)
+export function canAccess(path: string, roles: string[], ov?: Record<string, boolean>): boolean {
   const keys = Object.keys(ROUTE_ACCESS).filter(k => path === k || path.startsWith(k + '/'))
   if (keys.length === 0) return true // unlisted pages (e.g. /, /auth) stay open
   const key = keys.sort((a, b) => b.length - a.length)[0]
+  if (key !== '/admin' && ov && typeof ov[key] === 'boolean') return ov[key]
   return ROUTE_ACCESS[key].some(r => roles.includes(r))
 }

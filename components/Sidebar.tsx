@@ -14,6 +14,7 @@ export default function Sidebar() {
   const [userProfile, setUserProfile] = useState<any>(null)
   const [userRoles, setUserRoles] = useState<string[]>([])
   const [rolesLoaded, setRolesLoaded] = useState(false)
+  const [ov, setOv] = useState<Record<string, boolean>>({})
   const [mobileOpen, setMobileOpen] = useState(false)
   const pathname = usePathname()
   const supabase = createClient()
@@ -42,6 +43,7 @@ export default function Sidebar() {
       const activeId = localStorage.getItem('activeCompanyId') || ''
       const roleRes = await fetch('/api/companies/my-role?companyId=' + activeId)
         .then(r => r.json()).catch(() => ({}))
+      setOv(roleRes?.ov || {})
       setUserRoles(Array.isArray(roleRes?.roles) ? roleRes.roles : [])
       setRolesLoaded(true)
     } catch(e) { console.error(e) }
@@ -65,7 +67,7 @@ export default function Sidebar() {
 
   // Show a link only if the user's roles allow that screen.
   // Until roles load, show nothing sensitive (avoids a flash of admin links).
-  const can = (href: string) => rolesLoaded && canAccess(href, userRoles)
+  const can = (href: string) => rolesLoaded && canAccess(href, userRoles, ov)
   const any = (...hrefs: string[]) => hrefs.some(can)
 
   return (
@@ -131,6 +133,7 @@ export default function Sidebar() {
         {can('/admin') && <NavLink href="/admin/matrix" label="Approval Matrix" pathname={pathname} />}
         {can('/admin') && <NavLink href="/admin/entities" label="Manage Entities" pathname={pathname} />}
         {can('/admin') && <NavLink href="/admin/departments" label="Manage Departments" pathname={pathname} />}
+        {can('/admin') && <NavLink href="/admin/access" label="Access & Permissions" pathname={pathname} />}
         {can('/admin') && <NavLink href="/admin/delegation" label="Approver Delegation" pathname={pathname} />}
       </nav>
 
