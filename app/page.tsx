@@ -68,7 +68,7 @@ html{scroll-behavior:smooth}
 .hp-cta{display:flex;gap:12px;flex-wrap:wrap}
 .hp-hero .hp-btn-ghost{background:transparent;border-color:rgba(255,255,255,.35);color:#fff}
 .hp-hero .hp-btn-ghost:hover{border-color:#fff}
-.hp-mock{background:#fff;color:#1f1535;border-radius:18px;padding:18px;box-shadow:0 30px 70px rgba(10,5,30,.45);transform:rotate(1.2deg)}
+.hp-mock{background:#fff;color:#1f1535;border-radius:18px;padding:18px;box-shadow:0 30px 70px rgba(10,5,30,.45)}
 .hp-mock-top{display:flex;gap:6px;margin-bottom:14px}.hp-mock-top i{width:10px;height:10px;border-radius:50%;background:#e5def5;display:block}
 .hp-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
 .hp-kpi{background:#f6f4fb;border-radius:10px;padding:10px 12px}.hp-kpi b{display:block;font-size:19px;color:#3C2B5A}.hp-kpi span{font-size:11px;color:#6b7280}
