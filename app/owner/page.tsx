@@ -217,6 +217,7 @@ function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
           <label style={{ fontSize: 12 }}>Custom price / month (optional)<input style={inp} type="number" value={f.custom_price ?? ''} onChange={e => setF({ ...f, custom_price: e.target.value })} /></label>
           <label style={{ fontSize: 12 }}>Status<select style={inp} value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="trial">Trial</option><option value="active">Active</option><option value="suspended">Suspended (blocks their users)</option><option value="closed">Closed</option></select></label>
         </div>
+        <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}><input type="checkbox" checked={!!f.require_2fa} onChange={e => setF({ ...f, require_2fa: e.target.checked })} />Require two-step verification for all of this client&apos;s users</label>
         <label style={{ fontSize: 12, display: 'block', marginTop: 10 }}>Notes<textarea style={{ ...inp, height: 54 }} value={f.notes || ''} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
         <button style={{ ...btn(), marginTop: 10 }} onClick={() => run({ action: 'client_save', id, ...f })}>Save changes</button>
         {f.status === 'suspended' && <span style={{ fontSize: 12, color: '#991b1b', marginLeft: 10 }}>While suspended, this client&apos;s users see an &ldquo;Account on hold&rdquo; screen.</span>}

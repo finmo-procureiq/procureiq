@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
     switch (b.action) {
       case 'client_save': {
         const rec: any = { name: String(b.name || '').trim(), contact_name: b.contact_name || null, contact_email: b.contact_email || null, plan_id: b.plan_id || null,
-          custom_price: num(b.custom_price), status: b.status || 'active', billing_cycle: b.billing_cycle || 'monthly', notes: b.notes || null }
+          custom_price: num(b.custom_price), ...(typeof b.require_2fa === 'boolean' ? { require_2fa: b.require_2fa } : {}), status: b.status || 'active', billing_cycle: b.billing_cycle || 'monthly', notes: b.notes || null }
         if (!rec.name) return fail('Client name is required')
         const r = b.id ? await svc.from('clients').update(rec).eq('id', b.id).select().single() : await svc.from('clients').insert(rec).select().single()
         if (r.error) return fail(r.error.message)

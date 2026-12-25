@@ -46,7 +46,13 @@ export async function GET(req: Request) {
         suspended = !!cl && ['suspended', 'closed'].includes(cl.status)
       }
     }
-    return NextResponse.json({ roles, role: roles[0] || '', ov, owner: !!own, suspended })
+    let mfaRequired = false
+    if (companyId) {
+      const { data: l2 } = await service.from('client_companies').select('client_id').eq('company_id', companyId).maybeSingle()
+      if (l2) { const { data: c2 } = await service.from('clients').select('require_2fa').eq('id', l2.client_id).maybeSingle(); mfaRequired = !!c2?.require_2fa }
+    }
+    const enrolled = (user.factors || []).some((f: any) => f.status === 'verified')
+    return NextResponse.json({ roles, role: roles[0] || '', ov, owner: !!own, suspended, mfa: { required: mfaRequired, enrolled } })
   } catch {
     return NextResponse.json({ roles: [], role: '' })
   }

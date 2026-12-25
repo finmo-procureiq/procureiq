@@ -11,18 +11,28 @@ export default function RouteGuard({ children }: { children: React.ReactNode }) 
   const [roles, setRoles] = useState<string[] | null>(null)
   const [ov, setOv] = useState<Record<string, boolean>>({})
   const [suspended, setSuspended] = useState(false)
+  const [mfaGate, setMfaGate] = useState(false)
 
   useEffect(() => {
     if (pathname === '/' || pathname.startsWith('/auth')) return
     const id = localStorage.getItem('activeCompanyId') || ''
     fetch('/api/companies/my-role?companyId=' + id)
-      .then(r => r.json()).then(d => { setOv(d?.ov || {}); setSuspended(!!d?.suspended); setRoles(Array.isArray(d?.roles) ? d.roles : []) })
+      .then(r => r.json()).then(d => { setOv(d?.ov || {}); setSuspended(!!d?.suspended); setMfaGate(!!d?.mfa?.required && !d?.mfa?.enrolled); setRoles(Array.isArray(d?.roles) ? d.roles : []) })
       .catch(() => setRoles([]))
   }, [pathname])
 
   if (pathname === '/' || pathname.startsWith('/auth')) return <>{children}</>
   if (roles === null) return null // wait for roles, don't flash the screen
 
+  if (mfaGate && !pathname.startsWith('/account/security')) {
+    return (
+      <div style={{ padding:'60px 32px', maxWidth:520 }}>
+        <h2 style={{ margin:'0 0 8px', color:'#3C2B5A' }}>Set up two-step verification</h2>
+        <p style={{ color:'#6b7280', fontSize:14, lineHeight:1.5 }}>Your organisation requires two-step verification. It takes about a minute with an authenticator app on your phone.</p>
+        <button onClick={() => router.push('/account/security')} style={{ marginTop:12, padding:'8px 16px', background:'#7c3aed', color:'#fff', border:'none', borderRadius:8, cursor:'pointer' }}>Set it up now</button>
+      </div>
+    )
+  }
   if (suspended) {
     return (
       <div style={{ padding:'60px 32px', maxWidth:520 }}>

@@ -32,6 +32,21 @@ export async function middleware(request: NextRequest) {
   if (path === '/' && user) { const u = request.nextUrl.clone(); u.pathname = '/dashboard'; return NextResponse.redirect(u) }
   if (path === '/' || path === '/api/contact' || path === '/sitemap.xml' || path === '/robots.txt' || path === '/googlefbc30e899b7baaff.html') return supabaseResponse
 
+  // Two-step sign-in: a user with a verified authenticator must finish the code step before using anything.
+  const hasFactor = !!user && (user.factors || []).some((f: any) => f.status === 'verified')
+  let needsMfa = false
+  if (hasFactor) {
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    needsMfa = aal?.currentLevel !== 'aal2'
+  }
+  if (needsMfa) {
+    if (path.startsWith('/auth/mfa') || path.startsWith('/auth/callback')) return supabaseResponse
+    if (path.startsWith('/api/')) return NextResponse.json({ error: 'mfa_required' }, { status: 401 })
+    const m = request.nextUrl.clone(); m.pathname = '/auth/mfa'; m.search = ''; m.searchParams.set('next', path)
+    return NextResponse.redirect(m)
+  }
+  if (user && path.startsWith('/auth/mfa') && !hasFactor) { const d = request.nextUrl.clone(); d.pathname = '/dashboard'; d.search = ''; return NextResponse.redirect(d) }
+
   if (!user && !isAuthPage) {
     const url = request.nextUrl.clone()
     url.pathname = '/auth/login'

@@ -110,6 +110,13 @@ export default function UsersPage() {
     } else alert('Error: ' + msg)
   }
 
+  async function resetMfa(userId: string, email: string) {
+    if (!confirm(`Reset two-step verification for ${email}? They will set it up again at next sign-in.`)) return
+    const r = await fetch('/api/admin/mfa-reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user_id: userId }) })
+    const j = await r.json().catch(() => ({}))
+    alert(r.ok ? (j.removed ? '2-step verification reset.' : 'That user has no 2-step verification set up.') : (j.error || 'Failed'))
+  }
+
   async function handleAdd() {
     if (!addForm.email || !addForm.roles.length || !addForm.company_ids.length) return
     setSaving(true)
@@ -317,6 +324,10 @@ export default function UsersPage() {
                     <button onClick={() => openEdit(u)}
                       style={{ fontSize: 12, padding: '4px 12px', border: '1px solid #ddd6fe', borderRadius: 6, background: '#fff', color: '#7c3aed', cursor: 'pointer' }}>
                       Edit
+                    </button>
+                    <button onClick={() => resetMfa(u.user_id, u.email)}
+                      style={{ fontSize: 12, padding: '4px 12px', border: '1px solid #e5e7eb', borderRadius: 6, background: '#fff', color: '#4b5563', cursor: 'pointer' }}>
+                      Reset 2FA
                     </button>
                     <button onClick={() => deactivate(u.user_id, u.email)}
                       style={{ fontSize: 12, padding: '4px 12px', border: '1px solid #fecaca', borderRadius: 6, background: '#fff', color: '#dc2626', cursor: 'pointer' }}>
