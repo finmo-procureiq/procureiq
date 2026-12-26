@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
 import { isCompanyEmail, emailDomain, billingCurrencyFor, TRIAL_DAYS, ENTITY_CURRENCIES, COUNTRIES } from '@/lib/signup'
 import { addDays } from '@/lib/billing'
+import { LEGAL_VERSION } from '@/lib/legal'
 
 export const dynamic = 'force-dynamic'
 const ISTYMD = () => { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Calcutta' })); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest) {
   if (org.length < 2 || org.length > 80) return NextResponse.json({ error: 'Enter your organisation name' }, { status: 400 })
   if (code.length < 2) return NextResponse.json({ error: 'Enter a short entity code (2 to 6 letters or numbers)' }, { status: 400 })
   if (!country || !entCur) return NextResponse.json({ error: 'Choose your country and the entity currency' }, { status: 400 })
+  if (b.acceptPrivacy !== true) return NextResponse.json({ error: 'Please give your consent to the Privacy Policy to continue' }, { status: 400 })
   if (b.acceptTerms !== true) return NextResponse.json({ error: 'Please accept the Terms of Service and the pricing to continue' }, { status: 400 })
 
   const { data: plan } = await svc.from('plans').select('id, name, is_active').eq('id', b.planId || '').maybeSingle()
@@ -60,6 +62,6 @@ export async function POST(req: NextRequest) {
   if (!co) { await svc.from('clients').delete().eq('id', client.id); return NextResponse.json({ error: lastErr || 'Could not create the entity' }, { status: 400 }) }
   await svc.from('client_companies').insert({ client_id: client.id, company_id: co.id })
   await svc.from('company_members').upsert({ user_id: user.id, company_id: co.id, roles: ['ADMIN', 'MAKER', 'L1', 'L2', 'L3', 'FINANCE'], is_active: true }, { onConflict: 'user_id,company_id' })
-  await svc.from('audit_log').insert({ company_id: co.id, user_id: user.id, user_email: user.email, user_name: user.email, action: 'SELF_SERVE_SIGNUP', entity_type: 'organisation', entity_ref: client.id, new_values: { org, plan: plan.name, currency, trial_ends_on: client.trial_ends_on }, severity: 'info' }).then(() => {}, () => {})
+  await svc.from('audit_log').insert({ company_id: co.id, user_id: user.id, user_email: user.email, user_name: user.email, action: 'SELF_SERVE_SIGNUP', entity_type: 'organisation', entity_ref: client.id, new_values: { org, terms_version: LEGAL_VERSION, privacy_consent_version: LEGAL_VERSION, plan: plan.name, currency, trial_ends_on: client.trial_ends_on }, severity: 'info' }).then(() => {}, () => {})
   return NextResponse.json({ ok: true, companyId: co.id })
 }

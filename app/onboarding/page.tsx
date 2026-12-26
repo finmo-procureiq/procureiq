@@ -11,7 +11,7 @@ export default function Onboarding() {
   const supabase = createClient()
   const [email, setEmail] = useState('')
   const [plans, setPlans] = useState<any[]>([])
-  const [f, setF] = useState<any>({ orgName: '', entityName: '', entityCode: '', country: 'India', entityCurrency: 'INR', planId: '', acceptTerms: false })
+  const [f, setF] = useState<any>({ orgName: '', entityName: '', entityCode: '', country: 'India', entityCurrency: 'INR', planId: '', acceptTerms: false, acceptPrivacy: false })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -70,8 +70,12 @@ export default function Onboarding() {
           <input type="checkbox" checked={f.acceptTerms} onChange={e => set('acceptTerms', e.target.checked)} style={{ marginTop: 3 }} />
           <span>I accept the <a href="/terms" target="_blank" style={{ color: '#6d3fe0' }}>Terms of Service</a> and <a href="/privacy" target="_blank" style={{ color: '#6d3fe0' }}>Privacy Policy</a>, and the pricing above. My first invoice is raised when the free trial ends, is payable by bank transfer within 7 days, and the account is paused if it is not paid by the due date.</span>
         </label>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13.5, margin: '10px 0 6px', lineHeight: 1.5 }}>
+          <input type="checkbox" checked={f.acceptPrivacy} onChange={e => set('acceptPrivacy', e.target.checked)} style={{ marginTop: 3 }} />
+          <span>I consent to ProcureIQ processing my name, work email and the business information my organisation enters, to provide, secure and bill for the service, as described in the <a href="/privacy" target="_blank" style={{ color: '#6d3fe0' }}>Privacy Policy</a>. I can withdraw this consent at any time.</span>
+        </label>
         {err && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '9px 12px', borderRadius: 10, fontSize: 13, margin: '10px 0' }}>{err}</div>}
-        <button onClick={submit} disabled={busy || bad || !f.orgName || !f.entityCode || !f.planId || !f.acceptTerms} style={{ marginTop: 10, padding: '13px 22px', background: '#6d3fe0', color: '#fff', border: 'none', borderRadius: 12, fontWeight: 700, fontSize: 15, cursor: 'pointer', opacity: busy || bad || !f.orgName || !f.entityCode || !f.planId || !f.acceptTerms ? .55 : 1 }}>{busy ? 'Creating…' : 'Start free trial'}</button>
+        <button onClick={submit} disabled={busy || bad || !f.orgName || !f.entityCode || !f.planId || !f.acceptTerms || !f.acceptPrivacy} style={{ marginTop: 10, padding: '13px 22px', background: '#6d3fe0', color: '#fff', border: 'none', borderRadius: 12, fontWeight: 700, fontSize: 15, cursor: 'pointer', opacity: busy || bad || !f.orgName || !f.entityCode || !f.planId || !f.acceptTerms || !f.acceptPrivacy ? .55 : 1 }}>{busy ? 'Creating…' : 'Start free trial'}</button>
       </div>
     </div>
   )

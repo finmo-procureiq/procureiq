@@ -21,7 +21,7 @@ async function api(body: any) {
 }
 
 export default function OwnerPage() {
-  const [tab, setTab] = useState<'clients' | 'plans' | 'bank'>('clients')
+  const [tab, setTab] = useState<'clients' | 'plans' | 'bank' | 'legal'>('clients')
   const [d, setD] = useState<any>(null)
   const [denied, setDenied] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
@@ -58,6 +58,7 @@ export default function OwnerPage() {
         <button style={btn(tab === 'clients')} onClick={() => setTab('clients')}>Clients</button>
         <button style={btn(tab === 'plans')} onClick={() => setTab('plans')}>Plans &amp; pricing</button>
         <button style={btn(tab === 'bank')} onClick={() => setTab('bank')}>Bank details</button>
+        <button style={btn(tab === 'legal')} onClick={() => setTab('legal')}>Legal details</button>
       </div>
       {msg && <div style={{ background: '#fef2f2', color: '#991b1b', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{msg}</div>}
 
@@ -91,6 +92,7 @@ export default function OwnerPage() {
 
       {tab === 'plans' && <Plans plans={d.plans} reload={load} setMsg={setMsg} />}
       {tab === 'bank' && <Bank initial={d} setMsg={setMsg} />}
+      {tab === 'legal' && <Legal initial={d.legal || {}} setMsg={setMsg} />}
     </div>
   )
 }
@@ -131,6 +133,23 @@ function NewClient({ plans, onDone, setMsg }: any) {
         <button style={btn(false)} onClick={() => setOpen(false)}>Cancel</button>
       </div>
       <div style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>After creating, add their first entity and ask their admin to sign in once with Google, then give them the Admin role from Users &amp; Roles.</div>
+    </div>)
+}
+
+function Legal({ initial, setMsg }: any) {
+  const [v, setV] = useState<any>({ sg: initial.sg || '', india: initial.india || '', dpo: initial.dpo || '', grievance: initial.grievance || '', region: initial.region || '' })
+  const [ok, setOk] = useState(false)
+  const set = (k: string, x: string) => { setV({ ...v, [k]: x }); setOk(false) }
+  return (
+    <div style={{ ...card, maxWidth: 680 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>Legal details shown on the Terms and Privacy pages</div>
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 10 }}>Fill these in once your companies are registered. Until then the pages show a placeholder.</div>
+      <label style={{ fontSize: 12 }}>Singapore company (name, registration number, address)<textarea style={{ ...inp, height: 60, fontFamily: 'inherit' }} value={v.sg} onChange={e => set('sg', e.target.value)} /></label>
+      <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>India company (name, CIN, registered address)<textarea style={{ ...inp, height: 60, fontFamily: 'inherit' }} value={v.india} onChange={e => set('india', e.target.value)} /></label>
+      <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>Privacy / Data Protection Officer email<input style={inp} value={v.dpo} onChange={e => set('dpo', e.target.value)} /></label>
+      <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>India Grievance Officer (name and email)<input style={inp} value={v.grievance} onChange={e => set('grievance', e.target.value)} /></label>
+      <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>Where the data is hosted (for example, Singapore)<input style={inp} value={v.region} onChange={e => set('region', e.target.value)} /></label>
+      <div><button style={{ ...btn(), marginTop: 12 }} onClick={async () => { try { await api({ action: 'legal_save', ...v }); setOk(true); setMsg('') } catch (e: any) { setMsg(e.message) } }}>Save</button>{ok && <span style={{ marginLeft: 10, fontSize: 12, color: '#166534' }}>Saved</span>}</div>
     </div>)
 }
 
