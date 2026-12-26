@@ -6,6 +6,13 @@ const istDate = (d = new Date()) => new Date(d.toLocaleString('en-US', { timeZon
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d) }
 
+// The plan as priced in the client's billing currency (plan_prices row). No row for that currency means no price (0).
+export function priceFor(plan: any, prices: any[], currency: string) {
+  if (!plan) return null
+  const row = (prices || []).find((r: any) => r.plan_id === plan.id && r.currency === currency)
+  return { ...plan, currency, price_monthly: Number(row?.price_monthly || 0), extra_user_price: Number(row?.extra_user_price || 0), extra_entity_price: Number(row?.extra_entity_price || 0) }
+}
+
 export function monthlyAmount(client: any, plan: any) {
   const base = client.custom_price != null ? Number(client.custom_price) : Number(plan?.price_monthly || 0)
   const extras = Number(client.extra_users || 0) * Number(plan?.extra_user_price || 0) + Number(client.extra_entities || 0) * Number(plan?.extra_entity_price || 0)
@@ -19,11 +26,12 @@ export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean
   const tag = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
   const { data: clients } = await svc.from('clients').select('*').eq('status', 'active').order('created_at')
   const { data: plans } = await svc.from('plans').select('*')
+  const { data: prices } = await svc.from('plan_prices').select('*')
   const { data: all } = await svc.from('clients').select('id').order('created_at')
   const seq: Record<string, number> = {}; (all || []).forEach((c: any, i: number) => { seq[c.id] = i + 1 })
   const out: any[] = []
   for (const c of clients || []) {
-    const plan = (plans || []).find((p: any) => p.id === c.plan_id)
+    const plan = priceFor((plans || []).find((p: any) => p.id === c.plan_id), prices || [], c.currency || 'INR')
     let amount = monthlyAmount(c, plan); let label = period
     if (c.billing_cycle === 'yearly') {
       const start = new Date(c.started_on + 'T00:00:00')
@@ -34,7 +42,7 @@ export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean
     const { data: dup } = await svc.from('client_invoices').select('id').eq('client_id', c.id).eq('kind', 'subscription').eq('period_label', label).neq('status', 'void').maybeSingle()
     if (dup) { out.push({ client: c.name, skipped: 'already invoiced for ' + label }); continue }
     const no = `PIQ-${tag}-${String(seq[c.id] || 0).padStart(3, '0')}`
-    const currency = plan?.currency || 'INR'
+    const currency = c.currency || 'INR'
     out.push({ client: c.name, invoice_no: no, period: label, amount, currency, due_on: addDays(today, TERMS_DAYS), created: !opts.dryRun })
     if (opts.dryRun) continue
     const { error } = await svc.from('client_invoices').insert({ client_id: c.id, invoice_no: no, period_label: label, amount, currency, issued_on: today, due_on: addDays(today, TERMS_DAYS), kind: 'subscription' })

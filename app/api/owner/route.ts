@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ownerCtx } from '@/lib/owner'
-import { generateMonthlyInvoices, applyAddon } from '@/lib/billing'
+import { generateMonthlyInvoices, applyAddon, priceFor } from '@/lib/billing'
 
 export const dynamic = 'force-dynamic'
 const today = () => new Date().toISOString().slice(0, 10)
@@ -19,6 +19,8 @@ export async function GET(req: NextRequest) {
     svc.from('client_companies').select('client_id, company_id'),
     svc.from('client_invoices').select('*').order('issued_on', { ascending: false }),
   ])
+  const { data: allPrices } = await svc.from('plan_prices').select('*')
+  const plansOut = (plans || []).map((p: any) => ({ ...p, prices: Object.fromEntries((allPrices || []).filter((r: any) => r.plan_id === p.id).map((r: any) => [r.currency, r])) }))
   const planMap: Record<string, any> = Object.fromEntries((plans || []).map((p: any) => [p.id, p]))
   const companyToClient: Record<string, string> = Object.fromEntries((links || []).map((l: any) => [l.company_id, l.client_id]))
   const { data: members } = await svc.from('company_members').select('user_id, company_id, roles, is_active').eq('is_active', true)
@@ -43,11 +45,11 @@ export async function GET(req: NextRequest) {
     return { outstanding: sum(open), overdueAmount: sum(overdue), overdueCount: overdue.length, openCount: open.length, lastPaidOn: paid?.paid_on || null,
       state: overdue.length ? 'overdue' : open.length ? 'due' : inv.length ? 'paid_up' : 'no_invoices' }
   }
-  const price = (c: any) => c.custom_price != null ? Number(c.custom_price) : Number(planMap[c.plan_id]?.price_monthly || 0)
-  const cur = (c: any) => planMap[c.plan_id]?.currency || 'INR'
+  const price = (c: any) => c.custom_price != null ? Number(c.custom_price) : Number(priceFor(planMap[c.plan_id], allPrices || [], c.currency || 'INR')?.price_monthly || 0)
+  const cur = (c: any) => c.currency || 'INR'
   const row = (c: any) => {
     const x = usage[c.id] || { entities: 0, users: new Set(), requests: 0, spend: {}, last: '' }
-    return { ...c, plan: planMap[c.plan_id] || null, monthly_price: price(c), price_currency: cur(c),
+    return { ...c, plan: priceFor(planMap[c.plan_id], allPrices || [], c.currency || 'INR'), monthly_price: price(c), price_currency: cur(c),
       entities: x.entities, users: x.users.size, requests: x.requests, spend: x.spend, last_activity: x.last || null, billing: billing(c.id) }
   }
 
@@ -64,7 +66,7 @@ export async function GET(req: NextRequest) {
     const { data: prof } = uids.length ? await svc.from('user_profiles').select('id, full_name, email').in('id', uids) : { data: [] as any[] }
     const users = uids.map(uid => { const p = (prof || []).find((x: any) => x.id === uid); return { id: uid, name: p?.full_name || p?.email || uid, email: p?.email || '',
       roles: Array.from(new Set(mem.filter((m: any) => m.user_id === uid).flatMap((m: any) => m.roles || []))) } })
-    return NextResponse.json({ client: row(c), entities: mine, unlinked: free, users, invoices: (invoices || []).filter((i: any) => i.client_id === id), plans: plans || [] })
+    return NextResponse.json({ client: row(c), entities: mine, unlinked: free, users, invoices: (invoices || []).filter((i: any) => i.client_id === id), plans: plansOut })
   }
 
   const { data: setRow } = await svc.from('platform_settings').select('value').eq('key', 'bank_details').maybeSingle()
@@ -73,7 +75,7 @@ export async function GET(req: NextRequest) {
   const mrr: Record<string, number> = {}; for (const r of live) if (r.status === 'active') mrr[r.price_currency] = (mrr[r.price_currency] || 0) + r.monthly_price
   const out: Record<string, number> = {}; const ovd: Record<string, number> = {}
   for (const i of invoices || []) { if (i.status !== 'issued') continue; out[i.currency] = (out[i.currency] || 0) + Number(i.amount); if (i.due_on < today()) ovd[i.currency] = (ovd[i.currency] || 0) + Number(i.amount) }
-  return NextResponse.json({ bank_details: setRow?.value || '', clients: rows, plans: plans || [], totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
+  return NextResponse.json({ bank_details: setRow?.value || '', clients: rows, plans: plansOut, totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
 }
 
 // POST { action, ... }  (platform owner only)
@@ -87,7 +89,7 @@ export async function POST(req: NextRequest) {
   try {
     switch (b.action) {
       case 'client_save': {
-        const rec: any = { name: String(b.name || '').trim(), contact_name: b.contact_name || null, contact_email: b.contact_email || null, plan_id: b.plan_id || null,
+        const rec: any = { name: String(b.name || '').trim(), contact_name: b.contact_name || null, contact_email: b.contact_email || null, plan_id: b.plan_id || null, currency: String(b.currency || 'INR').toUpperCase(),
           custom_price: num(b.custom_price), ...(typeof b.require_2fa === 'boolean' ? { require_2fa: b.require_2fa } : {}), status: b.status || 'active', billing_cycle: b.billing_cycle || 'monthly', notes: b.notes || null }
         if (!rec.name) return fail('Client name is required')
         const r = b.id ? await svc.from('clients').update(rec).eq('id', b.id).select().single() : await svc.from('clients').insert(rec).select().single()
@@ -135,10 +137,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true })
       }
       case 'plan_save': {
-        const rec: any = { name: String(b.name || '').trim(), price_monthly: Number(b.price_monthly || 0), currency: b.currency || 'INR', max_entities: num(b.max_entities), max_users: num(b.max_users), extra_user_price: Number(b.extra_user_price || 0), extra_entity_price: Number(b.extra_entity_price || 0), is_active: b.is_active !== false }
+        const rec: any = { name: String(b.name || '').trim(), max_entities: num(b.max_entities), max_users: num(b.max_users), is_active: b.is_active !== false }
         if (!rec.name) return fail('Plan name is required')
-        const r = b.id ? await svc.from('plans').update(rec).eq('id', b.id) : await svc.from('plans').insert(rec)
-        return r.error ? fail(r.error.message) : NextResponse.json({ ok: true })
+        const r = b.id ? await svc.from('plans').update(rec).eq('id', b.id).select().single() : await svc.from('plans').insert(rec).select().single()
+        if (r.error) return fail(r.error.message)
+        if (b.prices && typeof b.prices === 'object') {
+          for (const [cur, v] of Object.entries(b.prices as Record<string, any>)) {
+            await svc.from('plan_prices').upsert({ plan_id: r.data.id, currency: String(cur).toUpperCase(), price_monthly: Number(v?.price_monthly || 0), extra_user_price: Number(v?.extra_user_price || 0), extra_entity_price: Number(v?.extra_entity_price || 0) }, { onConflict: 'plan_id,currency' })
+          }
+        }
+        return NextResponse.json({ ok: true })
       }
       default: return fail('Unknown action')
     }

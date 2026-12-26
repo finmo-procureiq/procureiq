@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 
+const CURRENCIES = ['INR', 'SGD', 'AUD', 'USD']
 const money = (n: number, c: string) => { try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: c || 'INR', maximumFractionDigits: 0 }).format(n) } catch { return `${c} ${n}` } }
 const moneyMap = (m: Record<string, number> | undefined) => { const e = Object.entries(m || {}).filter(([, v]) => v); return e.length ? e.map(([c, v]) => money(v, c)).join(' + ') : '0' }
 const BADGE: Record<string, [string, string, string]> = {
@@ -119,6 +120,7 @@ function NewClient({ plans, onDone, setMsg }: any) {
         <input style={inp} placeholder="Contact person" value={f.contact_name} onChange={e => setF({ ...f, contact_name: e.target.value })} />
         <input style={inp} placeholder="Contact email" value={f.contact_email} onChange={e => setF({ ...f, contact_email: e.target.value })} />
         <select style={inp} value={f.plan_id} onChange={e => setF({ ...f, plan_id: e.target.value })}><option value="">No plan yet</option>{plans.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select style={inp} value={f.currency || 'INR'} onChange={e => setF({ ...f, currency: e.target.value })}>{CURRENCIES.map(c => <option key={c} value={c}>Bill in {c}</option>)}</select>
         <select style={inp} value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="trial">Trial</option><option value="active">Active</option></select>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
@@ -144,40 +146,51 @@ function Bank({ initial, setMsg }: any) {
 
 function Plans({ plans, reload, setMsg }: any) {
   const [rows, setRows] = useState<any[]>(plans.map((p: any) => ({ ...p })))
-  const [nw, setNw] = useState<any>({ name: '', price_monthly: '', currency: 'INR', max_entities: '', max_users: '' })
+  const [nw, setNw] = useState<any>({ name: '', max_entities: '', max_users: '' })
   const save = async (p: any) => { try { await api({ action: 'plan_save', ...p }); setMsg(''); reload() } catch (e: any) { setMsg(e.message) } }
   const set = (i: number, k: string, v: any) => setRows(r => r.map((x, j) => j === i ? { ...x, [k]: v } : x))
   return (
     <div style={{ ...card, overflowX: 'auto' }}>
       <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Leave a limit empty for unlimited. Prices are per month. A client can also have its own custom price.</div>
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead><tr>{['Plan', 'Price / month', 'Currency', 'Max entities', 'Max users', 'Extra user / month', 'Extra entity / month', 'Active', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Plan', 'Max entities', 'Max users', 'Active', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((p, i) => (
             <tr key={p.id}>
               <td style={td}><input style={inp} value={p.name} onChange={e => set(i, 'name', e.target.value)} /></td>
-              <td style={td}><input style={inp} type="number" value={p.price_monthly ?? ''} onChange={e => set(i, 'price_monthly', e.target.value)} /></td>
-              <td style={td}><input style={{ ...inp, width: 70 }} value={p.currency} onChange={e => set(i, 'currency', e.target.value.toUpperCase())} /></td>
               <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.max_entities ?? ''} onChange={e => set(i, 'max_entities', e.target.value)} /></td>
               <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.max_users ?? ''} onChange={e => set(i, 'max_users', e.target.value)} /></td>
-              <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.extra_user_price ?? ''} onChange={e => set(i, 'extra_user_price', e.target.value)} /></td>
-              <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={p.extra_entity_price ?? ''} onChange={e => set(i, 'extra_entity_price', e.target.value)} /></td>
               <td style={td}><input type="checkbox" checked={p.is_active} onChange={e => set(i, 'is_active', e.target.checked)} /></td>
               <td style={td}><button style={btn()} onClick={() => save(p)}>Save</button></td>
             </tr>))}
           <tr>
             <td style={td}><input style={inp} placeholder="New plan name" value={nw.name} onChange={e => setNw({ ...nw, name: e.target.value })} /></td>
-            <td style={td}><input style={inp} type="number" value={nw.price_monthly} onChange={e => setNw({ ...nw, price_monthly: e.target.value })} /></td>
-            <td style={td}><input style={{ ...inp, width: 70 }} value={nw.currency} onChange={e => setNw({ ...nw, currency: e.target.value.toUpperCase() })} /></td>
             <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.max_entities} onChange={e => setNw({ ...nw, max_entities: e.target.value })} /></td>
             <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.max_users} onChange={e => setNw({ ...nw, max_users: e.target.value })} /></td>
-            <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.extra_user_price || ''} onChange={e => setNw({ ...nw, extra_user_price: e.target.value })} /></td>
-            <td style={td}><input style={{ ...inp, width: 90 }} type="number" value={nw.extra_entity_price || ''} onChange={e => setNw({ ...nw, extra_entity_price: e.target.value })} /></td>
             <td style={td}></td>
             <td style={td}><button style={btn(false)} onClick={() => nw.name && save(nw)}>Add plan</button></td>
           </tr>
         </tbody>
       </table>
+      <div style={{ fontWeight: 700, margin: '18px 0 4px' }}>Prices by currency</div>
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>A client is billed in its own currency using the matching row. Leave a currency at 0 if you do not sell in it.</div>
+      {rows.filter((p: any) => p.id).map((p: any) => <PriceGrid key={p.id} p={p} save={save} />)}
+    </div>)
+}
+
+function PriceGrid({ p, save }: any) {
+  const [pr, setPr] = useState<any>(() => Object.fromEntries(CURRENCIES.map(c => [c, { price_monthly: p.prices?.[c]?.price_monthly ?? 0, extra_user_price: p.prices?.[c]?.extra_user_price ?? 0, extra_entity_price: p.prices?.[c]?.extra_entity_price ?? 0 }])))
+  const set = (c: string, k: string, v: string) => setPr((x: any) => ({ ...x, [c]: { ...x[c], [k]: v } }))
+  return (
+    <div style={{ border: '1px solid #e5e7eb', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>{p.name}</div>
+      <table style={{ borderCollapse: 'collapse' }}>
+        <thead><tr>{['Currency', 'Price / month', 'Extra user / month', 'Extra entity / month'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+        <tbody>{CURRENCIES.map(c => (
+          <tr key={c}><td style={{ ...td, fontWeight: 600 }}>{c}</td>
+            {['price_monthly', 'extra_user_price', 'extra_entity_price'].map(k => <td key={k} style={td}><input style={{ ...inp, width: 110 }} type="number" value={pr[c][k]} onChange={e => set(c, k, e.target.value)} /></td>)}</tr>))}</tbody>
+      </table>
+      <button style={{ ...btn(), marginTop: 8 }} onClick={() => save({ ...p, prices: pr })}>Save {p.name} prices</button>
     </div>)
 }
 
@@ -213,8 +226,9 @@ function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
           <label style={{ fontSize: 12 }}>Name<input style={inp} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
           <label style={{ fontSize: 12 }}>Contact person<input style={inp} value={f.contact_name || ''} onChange={e => setF({ ...f, contact_name: e.target.value })} /></label>
           <label style={{ fontSize: 12 }}>Contact email<input style={inp} value={f.contact_email || ''} onChange={e => setF({ ...f, contact_email: e.target.value })} /></label>
-          <label style={{ fontSize: 12 }}>Plan<select style={inp} value={f.plan_id || ''} onChange={e => setF({ ...f, plan_id: e.target.value })}><option value="">No plan</option>{d.plans.map((x: any) => <option key={x.id} value={x.id}>{x.name}{x.price_monthly ? ` (${money(x.price_monthly, x.currency)})` : ''}</option>)}</select></label>
-          <label style={{ fontSize: 12 }}>Custom price / month (optional)<input style={inp} type="number" value={f.custom_price ?? ''} onChange={e => setF({ ...f, custom_price: e.target.value })} /></label>
+          <label style={{ fontSize: 12 }}>Plan<select style={inp} value={f.plan_id || ''} onChange={e => setF({ ...f, plan_id: e.target.value })}><option value="">No plan</option>{d.plans.map((x: any) => { const pp = x.prices?.[f.currency || 'INR']; return <option key={x.id} value={x.id}>{x.name}{pp?.price_monthly ? ` (${money(Number(pp.price_monthly), f.currency || 'INR')})` : ' (no price in this currency)'}</option> })}</select></label>
+          <label style={{ fontSize: 12 }}>Billing currency<select style={inp} value={f.currency || 'INR'} onChange={e => setF({ ...f, currency: e.target.value })}>{CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}</select></label>
+          <label style={{ fontSize: 12 }}>Custom price / month in billing currency (optional)<input style={inp} type="number" value={f.custom_price ?? ''} onChange={e => setF({ ...f, custom_price: e.target.value })} /></label>
           <label style={{ fontSize: 12 }}>Status<select style={inp} value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="trial">Trial</option><option value="active">Active</option><option value="suspended">Suspended (blocks their users)</option><option value="closed">Closed</option></select></label>
         </div>
         <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}><input type="checkbox" checked={!!f.require_2fa} onChange={e => setF({ ...f, require_2fa: e.target.checked })} />Require two-step verification for all of this client&apos;s users</label>

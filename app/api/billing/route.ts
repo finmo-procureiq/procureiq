@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
 import { normaliseRoles } from '@/lib/access'
-import { addDays, notifyAdmins } from '@/lib/billing'
+import { addDays, notifyAdmins, priceFor } from '@/lib/billing'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,8 +16,10 @@ export async function GET(req: NextRequest) {
   if (!normaliseRoles(mem?.roles || []).includes('ADMIN')) return NextResponse.json({ error: 'Admins only' }, { status: 403 })
   const { data: link } = await svc.from('client_companies').select('client_id').eq('company_id', companyId).maybeSingle()
   if (!link) return NextResponse.json({ client: null })
-  const { data: c } = await svc.from('clients').select('id, name, status, plan_id, custom_price, billing_cycle, extra_users, extra_entities').eq('id', link.client_id).maybeSingle()
-  const { data: plan } = c?.plan_id ? await svc.from('plans').select('name, price_monthly, currency, max_entities, max_users, extra_user_price, extra_entity_price').eq('id', c.plan_id).maybeSingle() : { data: null as any }
+  const { data: c } = await svc.from('clients').select('id, name, status, plan_id, custom_price, billing_cycle, extra_users, extra_entities, currency').eq('id', link.client_id).maybeSingle()
+  const { data: plan0 } = c?.plan_id ? await svc.from('plans').select('id, name, max_entities, max_users').eq('id', c.plan_id).maybeSingle() : { data: null as any }
+  const { data: pr } = c?.plan_id ? await svc.from('plan_prices').select('*').eq('plan_id', c.plan_id) : { data: [] as any[] }
+  const plan = priceFor(plan0, pr || [], c?.currency || 'INR')
   const { data: invoices } = await svc.from('client_invoices').select('invoice_no, period_label, amount, currency, issued_on, due_on, status, paid_on, payment_ref, kind, addon_type, addon_qty').eq('client_id', link.client_id).neq('status', 'void').order('issued_on', { ascending: false })
   const { data: bank } = await svc.from('platform_settings').select('value').eq('key', 'bank_details').maybeSingle()
   const ids = (await svc.from('client_companies').select('company_id').eq('client_id', link.client_id)).data?.map((x: any) => x.company_id) || []
@@ -40,8 +42,10 @@ export async function POST(req: NextRequest) {
   const qty = Math.min(50, Math.max(1, Math.floor(Number(b.qty) || 1)))
   const { data: link } = await svc.from('client_companies').select('client_id').eq('company_id', b.companyId).maybeSingle()
   if (!link) return NextResponse.json({ error: 'No billing account linked' }, { status: 400 })
-  const { data: c } = await svc.from('clients').select('id, plan_id').eq('id', link.client_id).maybeSingle()
-  const { data: plan } = c?.plan_id ? await svc.from('plans').select('extra_user_price, extra_entity_price, currency, name').eq('id', c.plan_id).maybeSingle() : { data: null as any }
+  const { data: c } = await svc.from('clients').select('id, plan_id, currency').eq('id', link.client_id).maybeSingle()
+  const { data: plan0 } = c?.plan_id ? await svc.from('plans').select('id, name').eq('id', c.plan_id).maybeSingle() : { data: null as any }
+  const { data: pr } = c?.plan_id ? await svc.from('plan_prices').select('*').eq('plan_id', c.plan_id) : { data: [] as any[] }
+  const plan = priceFor(plan0, pr || [], c?.currency || 'INR')
   const unit = Number(type === 'entity' ? plan?.extra_entity_price : plan?.extra_user_price) || 0
   if (!unit) return NextResponse.json({ error: 'Extra capacity is not priced for your plan. Please contact the ProcureIQ team.' }, { status: 400 })
   const { data: open } = await svc.from('client_invoices').select('invoice_no, amount').eq('client_id', link.client_id).eq('kind', 'addon').eq('addon_type', type).eq('status', 'issued').maybeSingle()
