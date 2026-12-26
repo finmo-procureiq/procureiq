@@ -69,13 +69,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ client: row(c), entities: mine, unlinked: free, users, invoices: (invoices || []).filter((i: any) => i.client_id === id), plans: plansOut })
   }
 
-  const { data: setRow } = await svc.from('platform_settings').select('value').eq('key', 'bank_details').maybeSingle()
+  const { data: setRows } = await svc.from('platform_settings').select('key, value').in('key', ['bank_details', 'bank_details_inr', 'bank_details_usd', 'inr_per_usd'])
+  const st = (k: string) => (setRows || []).find((r: any) => r.key === k)?.value || ''
   const rows = (clients || []).map(row)
   const live = rows.filter((r: any) => ['active', 'trial'].includes(r.status))
   const mrr: Record<string, number> = {}; for (const r of live) if (r.status === 'active') mrr[r.price_currency] = (mrr[r.price_currency] || 0) + r.monthly_price
   const out: Record<string, number> = {}; const ovd: Record<string, number> = {}
   for (const i of invoices || []) { if (i.status !== 'issued') continue; out[i.currency] = (out[i.currency] || 0) + Number(i.amount); if (i.due_on < today()) ovd[i.currency] = (ovd[i.currency] || 0) + Number(i.amount) }
-  return NextResponse.json({ bank_details: setRow?.value || '', clients: rows, plans: plansOut, totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
+  return NextResponse.json({ bank: { INR: st('bank_details_inr') || st('bank_details'), USD: st('bank_details_usd') }, inr_per_usd: Number(st('inr_per_usd')) || 0, clients: rows, plans: plansOut, totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
 }
 
 // POST { action, ... }  (platform owner only)
@@ -133,7 +134,13 @@ export async function POST(req: NextRequest) {
         if (inv?.status === 'paid') await applyAddon(svc, inv, -1)
         await svc.from('client_invoices').update({ status: 'issued', paid_on: null, paid_amount: null, payment_ref: null }).eq('id', b.id); return NextResponse.json({ ok: true }) }
       case 'settings_save': {
-        await svc.from('platform_settings').upsert({ key: 'bank_details', value: String(b.bank_details || '').slice(0, 2000), updated_at: new Date().toISOString() }, { onConflict: 'key' })
+        const now = new Date().toISOString()
+        const rows = [
+          { key: 'bank_details_inr', value: String(b.bank_inr || '').slice(0, 2000), updated_at: now },
+          { key: 'bank_details_usd', value: String(b.bank_usd || '').slice(0, 2000), updated_at: now },
+          { key: 'inr_per_usd', value: String(Number(b.inr_per_usd) > 0 ? Number(b.inr_per_usd) : ''), updated_at: now },
+        ]
+        await svc.from('platform_settings').upsert(rows, { onConflict: 'key' })
         return NextResponse.json({ ok: true })
       }
       case 'plan_save': {

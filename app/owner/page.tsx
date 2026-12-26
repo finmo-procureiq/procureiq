@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 
-const CURRENCIES = ['INR', 'SGD', 'AUD', 'USD']
+const CURRENCIES = ['INR', 'USD']
 const money = (n: number, c: string) => { try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: c || 'INR', maximumFractionDigits: 0 }).format(n) } catch { return `${c} ${n}` } }
 const moneyMap = (m: Record<string, number> | undefined) => { const e = Object.entries(m || {}).filter(([, v]) => v); return e.length ? e.map(([c, v]) => money(v, c)).join(' + ') : '0' }
 const BADGE: Record<string, [string, string, string]> = {
@@ -39,7 +39,10 @@ export default function OwnerPage() {
   if (sel) return <ClientView id={sel} onBack={() => { setSel(null); load() }} />
 
   const t = d.totals
-  const kpi = (label: string, v: string, tone = '#111827') => (<div style={{ ...card, flex: '1 1 170px' }}><div style={{ fontSize: 11, color: '#6b7280', fontWeight: 600 }}>{label}</div><div style={{ fontSize: 20, fontWeight: 700, color: tone, marginTop: 4 }}>{v}</div></div>)
+  const rate = Number(d.inr_per_usd) || 0
+  const inUsd = (m: Record<string, number> | undefined) => { const x = m || {}; return (x.USD || 0) + (rate ? (x.INR || 0) / rate : 0) }
+  const usdKpi = (m: Record<string, number>) => rate ? money(Math.round(inUsd(m)), 'USD') : moneyMap(m)
+  const kpi = (label: string, v: string, tone = '#111827', sub = '') => (<div style={{ ...card, flex: '1 1 170px' }}><div style={{ fontSize: 11, color: '#6b7280', fontWeight: 600 }}>{label}</div><div style={{ fontSize: 20, fontWeight: 700, color: tone, marginTop: 4 }}>{v}</div>{sub && <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>{sub}</div>}</div>)
 
   return (
     <div style={{ padding: 28, maxWidth: 1200 }}>
@@ -47,9 +50,9 @@ export default function OwnerPage() {
       <p style={{ color: '#6b7280', fontSize: 14, margin: '4px 0 16px' }}>Platform owner view: every client organisation, what they use, and whether they have paid.</p>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
         {kpi('CLIENTS', `${t.clients} (${t.active} active, ${t.trial} trial)`)}
-        {kpi('MONTHLY RECURRING', moneyMap(t.mrr), '#7c3aed')}
-        {kpi('OUTSTANDING', moneyMap(t.outstanding), '#854d0e')}
-        {kpi('OVERDUE', moneyMap(t.overdue), Object.keys(t.overdue).length ? '#991b1b' : '#166534')}
+        {kpi('MONTHLY RECURRING', usdKpi(t.mrr), '#7c3aed', rate ? moneyMap(t.mrr) : 'Set the INR/USD rate in Bank details to see USD')}
+        {kpi('OUTSTANDING', usdKpi(t.outstanding), '#854d0e', rate ? moneyMap(t.outstanding) : '')}
+        {kpi('OVERDUE', usdKpi(t.overdue), Object.keys(t.overdue).length ? '#991b1b' : '#166534', rate ? moneyMap(t.overdue) : '')}
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <button style={btn(tab === 'clients')} onClick={() => setTab('clients')}>Clients</button>
@@ -87,7 +90,7 @@ export default function OwnerPage() {
       </>}
 
       {tab === 'plans' && <Plans plans={d.plans} reload={load} setMsg={setMsg} />}
-      {tab === 'bank' && <Bank initial={d.bank_details} setMsg={setMsg} />}
+      {tab === 'bank' && <Bank initial={d} setMsg={setMsg} />}
     </div>
   )
 }
@@ -132,15 +135,23 @@ function NewClient({ plans, onDone, setMsg }: any) {
 }
 
 function Bank({ initial, setMsg }: any) {
-  const [v, setV] = useState<string>(initial || '')
+  const [inr, setInr] = useState<string>(initial?.bank?.INR || '')
+  const [usd, setUsd] = useState<string>(initial?.bank?.USD || '')
+  const [rate, setRate] = useState<string>(initial?.inr_per_usd ? String(initial.inr_per_usd) : '')
   const [ok, setOk] = useState(false)
+  const ph = 'Account name:\nBank:\nAccount no.:\nIFSC / SWIFT:\nPlease quote the invoice number as the payment reference.'
   return (
-    <div style={{ ...card, maxWidth: 620 }}>
+    <div style={{ ...card, maxWidth: 680 }}>
       <div style={{ fontWeight: 700, marginBottom: 4 }}>Bank details for client payments</div>
-      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Shown to each client&apos;s Admin on their Billing screen, next to unpaid invoices. Include account name, bank, account number, IFSC / SWIFT and any payment reference instructions.</div>
-      <textarea style={{ ...inp, height: 150, fontFamily: 'inherit' }} value={v} onChange={e => { setV(e.target.value); setOk(false) }} placeholder={'Account name:\nBank:\nAccount no.:\nIFSC / SWIFT:\nPlease quote the invoice number as the payment reference.'} />
-      <button style={{ ...btn(), marginTop: 10 }} onClick={async () => { try { await api({ action: 'settings_save', bank_details: v }); setOk(true); setMsg('') } catch (e: any) { setMsg(e.message) } }}>Save</button>
-      {ok && <span style={{ marginLeft: 10, fontSize: 12, color: '#166534' }}>Saved</span>}
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 10 }}>Each client&apos;s Admin sees the account that matches their billing currency, next to unpaid invoices. Clients billed in INR pay into the INR account; clients billed in USD pay into the USD account (they can send SGD, AUD and so on and their bank converts).</div>
+      <div style={{ fontWeight: 600, fontSize: 13, margin: '8px 0 4px' }}>INR account (India)</div>
+      <textarea style={{ ...inp, height: 120, fontFamily: 'inherit' }} value={inr} onChange={e => { setInr(e.target.value); setOk(false) }} placeholder={ph} />
+      <div style={{ fontWeight: 600, fontSize: 13, margin: '12px 0 4px' }}>USD account (everyone else)</div>
+      <textarea style={{ ...inp, height: 120, fontFamily: 'inherit' }} value={usd} onChange={e => { setUsd(e.target.value); setOk(false) }} placeholder={ph} />
+      <div style={{ fontWeight: 600, fontSize: 13, margin: '12px 0 4px' }}>Exchange rate for the dashboard totals</div>
+      <label style={{ fontSize: 13 }}>1 USD = <input style={{ ...inp, width: 90, display: 'inline-block' }} type="number" value={rate} onChange={e => { setRate(e.target.value); setOk(false) }} /> INR <span style={{ color: '#9ca3af', fontSize: 12 }}>(used only for the USD totals on this page; invoices stay in each client&apos;s currency)</span></label>
+      <div><button style={{ ...btn(), marginTop: 12 }} onClick={async () => { try { await api({ action: 'settings_save', bank_inr: inr, bank_usd: usd, inr_per_usd: rate }); setOk(true); setMsg('') } catch (e: any) { setMsg(e.message) } }}>Save</button>
+      {ok && <span style={{ marginLeft: 10, fontSize: 12, color: '#166534' }}>Saved</span>}</div>
     </div>)
 }
 

@@ -21,7 +21,9 @@ export async function GET(req: NextRequest) {
   const { data: pr } = c?.plan_id ? await svc.from('plan_prices').select('*').eq('plan_id', c.plan_id) : { data: [] as any[] }
   const plan = priceFor(plan0, pr || [], c?.currency || 'INR')
   const { data: invoices } = await svc.from('client_invoices').select('invoice_no, period_label, amount, currency, issued_on, due_on, status, paid_on, payment_ref, kind, addon_type, addon_qty').eq('client_id', link.client_id).neq('status', 'void').order('issued_on', { ascending: false })
-  const { data: bank } = await svc.from('platform_settings').select('value').eq('key', 'bank_details').maybeSingle()
+  const bankKeys = (c?.currency || 'INR') === 'USD' ? ['bank_details_usd'] : ['bank_details_inr', 'bank_details']
+  const { data: bankRows } = await svc.from('platform_settings').select('key, value').in('key', bankKeys)
+  const bank = { value: bankKeys.map(k => (bankRows || []).find((r: any) => r.key === k)?.value).find(Boolean) || '' }
   const ids = (await svc.from('client_companies').select('company_id').eq('client_id', link.client_id)).data?.map((x: any) => x.company_id) || []
   const { data: act } = ids.length ? await svc.from('company_members').select('user_id').in('company_id', ids).eq('is_active', true) : { data: [] as any[] }
   const usage = { users: new Set((act || []).map((a: any) => a.user_id)).size, entities: ids.length, extra_users: c?.extra_users || 0, extra_entities: c?.extra_entities || 0 }
