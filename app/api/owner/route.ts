@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
     switch (b.action) {
       case 'client_save': {
         const rec: any = { name: String(b.name || '').trim(), contact_name: b.contact_name || null, contact_email: b.contact_email || null, plan_id: b.plan_id || null, currency: String(b.currency || 'INR').toUpperCase(),
-          custom_price: num(b.custom_price), ...(typeof b.billing_exempt === 'boolean' ? { billing_exempt: b.billing_exempt } : {}), ...(typeof b.require_2fa === 'boolean' ? { require_2fa: b.require_2fa } : {}), status: b.status || 'active', billing_cycle: b.billing_cycle || 'monthly', notes: b.notes || null }
+          custom_price: num(b.custom_price), ...(typeof b.billing_exempt === 'boolean' ? { billing_exempt: b.billing_exempt } : {}), ...(typeof b.require_2fa === 'boolean' ? { require_2fa: b.require_2fa } : {}), status: b.status || 'active', ...(b.started_on ? { started_on: b.started_on } : {}), billing_cycle: b.billing_cycle || 'monthly', notes: b.notes || null }
         if (!rec.name) return fail('Client name is required')
         if (b.id) { const { data: prev } = await svc.from('clients').select('suspended_reason').eq('id', b.id).maybeSingle(); rec.suspended_reason = rec.status === 'suspended' ? (prev?.suspended_reason || 'manual') : null }
         const r = b.id ? await svc.from('clients').update(rec).eq('id', b.id).select().single() : await svc.from('clients').insert(rec).select().single()

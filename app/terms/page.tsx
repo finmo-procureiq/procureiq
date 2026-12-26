@@ -10,7 +10,7 @@ export default function Terms() {
       <h2 style={h}>2. Free trial</h2>
       <p>Every new organisation gets a 7-day free trial, with no payment details needed. When the trial ends, your first invoice is raised on the plan you chose.</p>
       <h2 style={h}>3. Fees and payment</h2>
-      <p>Subscriptions are billed monthly in advance, on the 1st of each month, in Indian rupees (INR) for customers in India and in US dollars (USD) for all others. Invoices are payable by bank transfer within 7 days of the invoice date. Extra users or entities beyond your plan are available after you pay the add-on invoice. Prices are shown before you sign up and may change for future billing periods with notice.</p>
+      <p>Subscriptions are billed monthly in advance, on the same day each month (the day your free trial ends), in Indian rupees (INR) for customers in India and in US dollars (USD) for all others. Invoices are payable by bank transfer within 7 days of the invoice date. Extra users or entities beyond your plan are available after you pay the add-on invoice. Prices are shown before you sign up and may change for future billing periods with notice.</p>
       <h2 style={h}>4. Late payment</h2>
       <p>We send reminders from 2 days before the due date. If an invoice is not paid by its due date, your organisation&apos;s account is paused. It reopens when we confirm the payment. Your data is kept while an account is paused.</p>
       <h2 style={h}>5. Your data</h2>

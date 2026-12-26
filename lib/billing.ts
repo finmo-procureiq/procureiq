@@ -19,11 +19,18 @@ export function monthlyAmount(client: any, plan: any) {
   return base + extras
 }
 
-// Creates this month's invoice (issued in advance) for every ACTIVE client that has a price. Safe to run twice: one per client per month.
+// Anniversary billing, in advance (as Xero does): a client is invoiced for the coming month on the same day each month,
+// starting from its billing start date (for a trial, the day the trial ends). One invoice per cycle, no part-month charges.
+const addMonthsClamped = (iso: string, n: number) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  const t = new Date(y, m - 1 + n, 1); const dim = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()
+  t.setDate(Math.min(d, dim)); return ymd(t)
+}
+const fmtDate = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
+// Creates the next due invoice for every ACTIVE, non-exempt client. Safe to run daily: at most one invoice per client per cycle.
 export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean; clientIds?: string[] } = {}) {
-  const now = istDate(); const today = ymd(now)
-  const period = now.toLocaleString('en-US', { month: 'short', year: 'numeric' })
-  const tag = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
+  const today = ymd(istDate())
   let q = svc.from('clients').select('*').eq('status', 'active').eq('billing_exempt', false).order('created_at')
   if (opts.clientIds) q = q.in('id', opts.clientIds)
   const { data: clients } = await q
@@ -34,24 +41,28 @@ export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean
   const out: any[] = []
   for (const c of clients || []) {
     const plan = priceFor((plans || []).find((p: any) => p.id === c.plan_id), prices || [], c.currency || 'INR')
-    let amount = monthlyAmount(c, plan); let label = period
-    if (c.billing_cycle === 'yearly') {
-      const start = new Date(c.started_on + 'T00:00:00')
-      if (start.getMonth() !== now.getMonth()) { out.push({ client: c.name, skipped: 'yearly client, not their renewal month' }); continue }
-      amount *= 12; label = `${period} (12 months)`
-    }
+    const yearly = c.billing_cycle === 'yearly'
+    const stepM = yearly ? 12 : 1
+    const { data: prior } = await svc.from('client_invoices').select('period_start').eq('client_id', c.id).eq('kind', 'subscription').neq('status', 'void').not('period_start', 'is', null).order('period_start')
+    const anchor = prior?.[0]?.period_start || c.started_on || today
+    const n = (prior || []).length
+    const start = addMonthsClamped(anchor, n * stepM)
+    const end = addDays(addMonthsClamped(anchor, (n + 1) * stepM), -1)
+    if (start > today) { out.push({ client: c.name, skipped: `next invoice on ${fmtDate(start)}` }); continue }
+    const amount = monthlyAmount(c, plan) * (yearly ? 12 : 1)
     if (!amount) { out.push({ client: c.name, skipped: 'no price set' }); continue }
-    const { data: dup } = await svc.from('client_invoices').select('id').eq('client_id', c.id).eq('kind', 'subscription').eq('period_label', label).neq('status', 'void').maybeSingle()
-    if (dup) { out.push({ client: c.name, skipped: 'already invoiced for ' + label }); continue }
-    const no = `PIQ-${tag}-${String(seq[c.id] || 0).padStart(3, '0')}`
+    const label = `${fmtDate(start)} to ${fmtDate(end)}`
+    let no = `PIQ-${start.slice(0, 4)}${start.slice(5, 7)}-${String(seq[c.id] || 0).padStart(3, '0')}`
+    const { data: clash } = await svc.from('client_invoices').select('id').eq('invoice_no', no).maybeSingle()
+    if (clash) no += '-' + String(Date.now()).slice(-3)
     const currency = c.currency || 'INR'
     out.push({ client: c.name, invoice_no: no, period: label, amount, currency, due_on: addDays(today, TERMS_DAYS), created: !opts.dryRun })
     if (opts.dryRun) continue
-    const { error } = await svc.from('client_invoices').insert({ client_id: c.id, invoice_no: no, period_label: label, amount, currency, issued_on: today, due_on: addDays(today, TERMS_DAYS), kind: 'subscription' })
+    const { error } = await svc.from('client_invoices').insert({ client_id: c.id, invoice_no: no, period_label: label, period_start: start, period_end: end, amount, currency, issued_on: today, due_on: addDays(today, TERMS_DAYS), kind: 'subscription' })
     if (error) { out[out.length - 1].created = false; out[out.length - 1].error = error.message; continue }
     await notifyAdmins(svc, c.id, `New ProcureIQ invoice ${no}`, `Invoice for ${label}: ${currency} ${amount.toLocaleString('en-IN')}, due ${addDays(today, TERMS_DAYS)}. See Billing for payment details.`)
   }
-  return { period, results: out }
+  return { period: fmtDate(today), results: out }
 }
 
 // In-app notification (bell) and a best-effort email to the client's Admins.
@@ -107,8 +118,10 @@ export async function maybeUnfreeze(svc: any, clientId: string) {
 // Clients marked billing_exempt are never invoiced, reminded or paused.
 export async function runDailyBilling(svc: any) {
   const today = ymd(istDate())
-  const log: any = { trial_converted: [], trial_ended_no_plan: [], trial_reminded: [], reminded: [], paused: [] }
+  const log: any = { invoices_created: [], trial_converted: [], trial_ended_no_plan: [], trial_reminded: [], reminded: [], paused: [] }
   const support = await supportLine(svc)
+  const inv0 = await generateMonthlyInvoices(svc)
+  log.invoices_created = inv0.results.filter((r: any) => r.created).map((r: any) => `${r.client} ${r.invoice_no}`)
 
   const { data: trials } = await svc.from('clients').select('*').eq('status', 'trial').eq('billing_exempt', false).not('trial_ends_on', 'is', null)
   for (const c of trials || []) {

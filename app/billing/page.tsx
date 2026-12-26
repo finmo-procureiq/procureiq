@@ -51,7 +51,7 @@ export default function BillingPage() {
               {d.plan.max_users != null && d.plan.extra_user_price > 0 && <button onClick={() => addon('user')} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #7c3aed', background: '#fff', color: '#5b21b6', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>＋ Add 1 user ({money(d.plan.extra_user_price, d.plan.currency)}/month)</button>}
               {d.plan.max_entities != null && d.plan.extra_entity_price > 0 && <button onClick={() => addon('entity')} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #7c3aed', background: '#fff', color: '#5b21b6', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>＋ Add 1 entity ({money(d.plan.extra_entity_price, d.plan.currency)}/month)</button>}
             </div>)}
-          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>New users and entities beyond your plan can be added only after the add-on invoice is paid. Invoices for the month are raised on the 1st, in advance.</div>
+          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>New users and entities beyond your plan can be added only after the add-on invoice is paid. Subscription invoices are raised a month in advance, on the same day each month.</div>
           {note && <div style={{ marginTop: 8, fontSize: 13, color: '#4c1d95', background: '#f5f3ff', padding: '8px 10px', borderRadius: 8 }}>{note}</div>}
         </div>)}
       {d.choices?.length > 0 && !d.client.billing_exempt && (

@@ -104,8 +104,8 @@ function RunInvoices({ reload, setMsg }: any) {
   return (
     <div style={{ ...card, marginTop: 14, maxWidth: 760 }}>
       <div style={{ fontWeight: 700, marginBottom: 4 }}>Monthly invoices</div>
-      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Raised automatically on the 1st of every month, in advance, for every active client with a price (plan price plus paid extra users and entities). Payment is due in 7 days. You can preview or run it by hand here; running twice in a month never duplicates an invoice.</div>
-      <button style={btn(false)} onClick={() => go(true)}>Preview this month</button> <button style={btn()} onClick={() => go(false)}>Create now</button>
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Raised automatically every day for any client whose next billing date has arrived, a month in advance, on the same day each month (like Xero), for every active client with a price (plan price plus paid extra users and entities). Payment is due in 7 days. You can preview or run it by hand here; running twice in a month never duplicates an invoice.</div>
+      <button style={btn(false)} onClick={() => go(true)}>Preview due invoices</button> <button style={btn()} onClick={() => go(false)}>Create now</button>
       {res && <div style={{ marginTop: 10, fontSize: 13 }}><strong>{res.period}</strong>{res.results.length === 0 && ' — no active clients'}
         {res.results.map((r: any, i: number) => <div key={i} style={{ padding: '3px 0', color: r.skipped ? '#9ca3af' : '#111827' }}>{r.client}: {r.skipped ? 'skipped (' + r.skipped + ')' : `${r.invoice_no} · ${money(r.amount, r.currency)} · due ${r.due_on}${r.created ? ' · created' : ' · preview only'}`}{r.error ? ' · ' + r.error : ''}</div>)}</div>}
     </div>)
@@ -219,7 +219,8 @@ function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
 
   async function load() { const j = await (await fetch('/api/owner?view=client&id=' + id)).json(); setD(j); setF((x: any) => x || { ...j.client }) ; setInv((x: any) => ({ ...x, currency: j.client.price_currency || 'INR' })) }
   useEffect(() => { load() }, [id])
-  const run = async (body: any, ok?: () => void) => { try { await api(body); setMsg(''); ok?.(); await load() } catch (e: any) { setMsg(e.message) } }
+  const [saved, setSaved] = useState(false)
+  const run = async (body: any, ok?: () => void) => { try { await api(body); setMsg(''); setSaved(true); setTimeout(() => setSaved(false), 2500); ok?.(); await load() } catch (e: any) { setMsg(e.message) } }
   if (!d || !f) return <div style={{ padding: 32, color: '#6b7280' }}>Loading…</div>
   const c = d.client, p = c.plan
 
@@ -243,13 +244,14 @@ function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
           <label style={{ fontSize: 12 }}>Plan<select style={inp} value={f.plan_id || ''} onChange={e => setF({ ...f, plan_id: e.target.value })}><option value="">No plan</option>{d.plans.map((x: any) => { const pp = x.prices?.[f.currency || 'INR']; return <option key={x.id} value={x.id}>{x.name}{pp?.price_monthly ? ` (${money(Number(pp.price_monthly), f.currency || 'INR')})` : ' (no price in this currency)'}</option> })}</select></label>
           <label style={{ fontSize: 12 }}>Billing currency<select style={inp} value={f.currency || 'INR'} onChange={e => setF({ ...f, currency: e.target.value })}>{CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}</select></label>
           <label style={{ fontSize: 12 }}>Custom price / month in billing currency (optional)<input style={inp} type="number" value={f.custom_price ?? ''} onChange={e => setF({ ...f, custom_price: e.target.value })} /></label>
+          <label style={{ fontSize: 12 }}>Billing starts on<input style={inp} type="date" value={f.started_on || ''} onChange={e => setF({ ...f, started_on: e.target.value })} /></label>
           <label style={{ fontSize: 12 }}>Status<select style={inp} value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="trial">Trial</option><option value="active">Active</option><option value="suspended">Suspended (blocks their users)</option><option value="closed">Closed</option></select></label>
         </div>
         <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}><input type="checkbox" checked={!!f.require_2fa} onChange={e => setF({ ...f, require_2fa: e.target.checked })} />Require two-step verification for all of this client&apos;s users</label>
         <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}><input type="checkbox" checked={!!f.billing_exempt} onChange={e => setF({ ...f, billing_exempt: e.target.checked })} />Exempt from billing (no invoices, never paused, no seat limits)</label>
         {f.trial_ends_on && f.status === 'trial' && <div style={{ fontSize: 12, color: '#6b7280', marginTop: 6 }}>Free trial ends on {f.trial_ends_on}.</div>}
         <label style={{ fontSize: 12, display: 'block', marginTop: 10 }}>Notes<textarea style={{ ...inp, height: 54 }} value={f.notes || ''} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
-        <button style={{ ...btn(), marginTop: 10 }} onClick={() => run({ action: 'client_save', id, ...f })}>Save changes</button>
+        <button style={{ ...btn(), marginTop: 10 }} onClick={() => run({ action: 'client_save', id, ...f })}>Save changes</button>{saved && <span style={{ marginLeft: 10, fontSize: 13, color: '#166534', fontWeight: 600 }}>✓ Saved</span>}
         {f.status === 'suspended' && <span style={{ fontSize: 12, color: '#991b1b', marginLeft: 10 }}>While suspended, this client&apos;s users see an &ldquo;Account on hold&rdquo; screen.</span>}
       </div>
 

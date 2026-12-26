@@ -1,6 +1,6 @@
 // app/auth/callback/route.ts
 // Handles Google OAuth callback from Supabase
-import { createServerClient } from '@/lib/supabase/server'
+import { createServerClient, createServiceClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(request: NextRequest) {
@@ -31,7 +31,8 @@ export async function GET(request: NextRequest) {
       }).eq('id', data.user.id)
 
       // Check if user has any company membership
-      const { data: memberships } = await supabase
+      // (service client: for users with 2-step verification the database refuses this read until the code is entered)
+      const { data: memberships } = await createServiceClient()
         .from('company_members')
         .select('id')
         .eq('user_id', data.user.id)
