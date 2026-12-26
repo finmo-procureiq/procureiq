@@ -47,6 +47,16 @@ export async function middleware(request: NextRequest) {
   }
   if (user && path.startsWith('/auth/mfa') && !hasFactor) { const d = request.nextUrl.clone(); d.pathname = '/dashboard'; d.search = ''; return NextResponse.redirect(d) }
 
+  // Organisations that require 2-step verification: until the user has enrolled, everything except the set-up page is blocked on the server.
+  if (user && !hasFactor && !isAuthPage) {
+    const allowed = path.startsWith('/account/security') || path === '/api/security' || path === '/api/companies' || path === '/api/companies/my-role'
+    if (!allowed && (await mustEnrol(user.id))) {
+      if (path.startsWith('/api/')) return NextResponse.json({ error: 'mfa_setup_required' }, { status: 403 })
+      const e = request.nextUrl.clone(); e.pathname = '/account/security'; e.search = ''
+      return NextResponse.redirect(e)
+    }
+  }
+
   if (!user && !isAuthPage) {
     const url = request.nextUrl.clone()
     url.pathname = '/auth/login'
@@ -65,4 +75,23 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+}
+
+// True when the user belongs to an organisation (client) that requires 2-step verification.
+// If the lookup itself fails we let the request through; the screen-level gate in RouteGuard still applies.
+async function mustEnrol(userId: string): Promise<boolean> {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!base || !key) return false
+  const h = { apikey: key, Authorization: 'Bearer ' + key }
+  const get = async (q: string) => { const r = await fetch(base + '/rest/v1/' + q, { headers: h, cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status)); return r.json() }
+  try {
+    const mem = await get(`company_members?user_id=eq.${userId}&is_active=eq.true&select=company_id`)
+    if (!mem.length) return false
+    const ids = mem.map((m: any) => m.company_id).join(',')
+    const links = await get(`client_companies?company_id=in.(${ids})&select=client_id`)
+    if (!links.length) return false
+    const cids = links.map((l: any) => l.client_id).join(',')
+    const req = await get(`clients?id=in.(${cids})&require_2fa=eq.true&select=id&limit=1`)
+    return req.length > 0
+  } catch { return false }
 }

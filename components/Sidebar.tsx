@@ -15,6 +15,7 @@ export default function Sidebar() {
   const [userRoles, setUserRoles] = useState<string[]>([])
   const [rolesLoaded, setRolesLoaded] = useState(false)
   const [ov, setOv] = useState<Record<string, boolean>>({})
+  const [mfaGate, setMfaGate] = useState(false)
   const [isOwner, setIsOwner] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const pathname = usePathname()
@@ -44,7 +45,7 @@ export default function Sidebar() {
       const activeId = localStorage.getItem('activeCompanyId') || ''
       const roleRes = await fetch('/api/companies/my-role?companyId=' + activeId)
         .then(r => r.json()).catch(() => ({}))
-      setOv(roleRes?.ov || {}); setIsOwner(!!roleRes?.owner)
+      setOv(roleRes?.ov || {}); const gated = !!roleRes?.mfa?.required && !roleRes?.mfa?.enrolled; setMfaGate(gated); setIsOwner(!!roleRes?.owner && !gated)
       setUserRoles(Array.isArray(roleRes?.roles) ? roleRes.roles : [])
       setRolesLoaded(true)
     } catch(e) { console.error(e) }
@@ -68,7 +69,7 @@ export default function Sidebar() {
 
   // Show a link only if the user's roles allow that screen.
   // Until roles load, show nothing sensitive (avoids a flash of admin links).
-  const can = (href: string) => rolesLoaded && canAccess(href, userRoles, ov)
+  const can = (href: string) => rolesLoaded && !mfaGate && canAccess(href, userRoles, ov)
   const any = (...hrefs: string[]) => hrefs.some(can)
 
   return (
