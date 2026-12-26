@@ -138,6 +138,7 @@ function Bank({ initial, setMsg }: any) {
   const [inr, setInr] = useState<string>(initial?.bank?.INR || '')
   const [usd, setUsd] = useState<string>(initial?.bank?.USD || '')
   const [rate, setRate] = useState<string>(initial?.inr_per_usd ? String(initial.inr_per_usd) : '')
+  const [sup, setSup] = useState<string>(initial?.support_email || '')
   const [ok, setOk] = useState(false)
   const ph = 'Account name:\nBank:\nAccount no.:\nIFSC / SWIFT:\nPlease quote the invoice number as the payment reference.'
   return (
@@ -150,7 +151,9 @@ function Bank({ initial, setMsg }: any) {
       <textarea style={{ ...inp, height: 120, fontFamily: 'inherit' }} value={usd} onChange={e => { setUsd(e.target.value); setOk(false) }} placeholder={ph} />
       <div style={{ fontWeight: 600, fontSize: 13, margin: '12px 0 4px' }}>Exchange rate for the dashboard totals</div>
       <label style={{ fontSize: 13 }}>1 USD = <input style={{ ...inp, width: 90, display: 'inline-block' }} type="number" value={rate} onChange={e => { setRate(e.target.value); setOk(false) }} /> INR <span style={{ color: '#9ca3af', fontSize: 12 }}>(used only for the USD totals on this page; invoices stay in each client&apos;s currency)</span></label>
-      <div><button style={{ ...btn(), marginTop: 12 }} onClick={async () => { try { await api({ action: 'settings_save', bank_inr: inr, bank_usd: usd, inr_per_usd: rate }); setOk(true); setMsg('') } catch (e: any) { setMsg(e.message) } }}>Save</button>
+      <div style={{ fontWeight: 600, fontSize: 13, margin: '12px 0 4px' }}>Support email shown to paused accounts</div>
+      <input style={inp} value={sup} onChange={e => { setSup(e.target.value); setOk(false) }} placeholder="billing@yourcompany.com" />
+      <div><button style={{ ...btn(), marginTop: 12 }} onClick={async () => { try { await api({ action: 'settings_save', bank_inr: inr, bank_usd: usd, inr_per_usd: rate, support_email: sup }); setOk(true); setMsg('') } catch (e: any) { setMsg(e.message) } }}>Save</button>
       {ok && <span style={{ marginLeft: 10, fontSize: 12, color: '#166534' }}>Saved</span>}</div>
     </div>)
 }
@@ -243,6 +246,8 @@ function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
           <label style={{ fontSize: 12 }}>Status<select style={inp} value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="trial">Trial</option><option value="active">Active</option><option value="suspended">Suspended (blocks their users)</option><option value="closed">Closed</option></select></label>
         </div>
         <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}><input type="checkbox" checked={!!f.require_2fa} onChange={e => setF({ ...f, require_2fa: e.target.checked })} />Require two-step verification for all of this client&apos;s users</label>
+        <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}><input type="checkbox" checked={!!f.billing_exempt} onChange={e => setF({ ...f, billing_exempt: e.target.checked })} />Exempt from billing (no invoices, never paused, no seat limits)</label>
+        {f.trial_ends_on && f.status === 'trial' && <div style={{ fontSize: 12, color: '#6b7280', marginTop: 6 }}>Free trial ends on {f.trial_ends_on}.</div>}
         <label style={{ fontSize: 12, display: 'block', marginTop: 10 }}>Notes<textarea style={{ ...inp, height: 54 }} value={f.notes || ''} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
         <button style={{ ...btn(), marginTop: 10 }} onClick={() => run({ action: 'client_save', id, ...f })}>Save changes</button>
         {f.status === 'suspended' && <span style={{ fontSize: 12, color: '#991b1b', marginLeft: 10 }}>While suspended, this client&apos;s users see an &ldquo;Account on hold&rdquo; screen.</span>}

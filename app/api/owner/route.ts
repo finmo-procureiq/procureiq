@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ownerCtx } from '@/lib/owner'
-import { generateMonthlyInvoices, applyAddon, priceFor } from '@/lib/billing'
+import { generateMonthlyInvoices, applyAddon, priceFor, maybeUnfreeze } from '@/lib/billing'
 
 export const dynamic = 'force-dynamic'
 const today = () => new Date().toISOString().slice(0, 10)
@@ -69,14 +69,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ client: row(c), entities: mine, unlinked: free, users, invoices: (invoices || []).filter((i: any) => i.client_id === id), plans: plansOut })
   }
 
-  const { data: setRows } = await svc.from('platform_settings').select('key, value').in('key', ['bank_details', 'bank_details_inr', 'bank_details_usd', 'inr_per_usd'])
+  const { data: setRows } = await svc.from('platform_settings').select('key, value').in('key', ['bank_details', 'bank_details_inr', 'bank_details_usd', 'inr_per_usd', 'support_email'])
   const st = (k: string) => (setRows || []).find((r: any) => r.key === k)?.value || ''
   const rows = (clients || []).map(row)
   const live = rows.filter((r: any) => ['active', 'trial'].includes(r.status))
   const mrr: Record<string, number> = {}; for (const r of live) if (r.status === 'active') mrr[r.price_currency] = (mrr[r.price_currency] || 0) + r.monthly_price
   const out: Record<string, number> = {}; const ovd: Record<string, number> = {}
   for (const i of invoices || []) { if (i.status !== 'issued') continue; out[i.currency] = (out[i.currency] || 0) + Number(i.amount); if (i.due_on < today()) ovd[i.currency] = (ovd[i.currency] || 0) + Number(i.amount) }
-  return NextResponse.json({ bank: { INR: st('bank_details_inr') || st('bank_details'), USD: st('bank_details_usd') }, inr_per_usd: Number(st('inr_per_usd')) || 0, clients: rows, plans: plansOut, totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
+  return NextResponse.json({ bank: { INR: st('bank_details_inr') || st('bank_details'), USD: st('bank_details_usd') }, inr_per_usd: Number(st('inr_per_usd')) || 0, support_email: st('support_email'), clients: rows, plans: plansOut, totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
 }
 
 // POST { action, ... }  (platform owner only)
@@ -91,8 +91,9 @@ export async function POST(req: NextRequest) {
     switch (b.action) {
       case 'client_save': {
         const rec: any = { name: String(b.name || '').trim(), contact_name: b.contact_name || null, contact_email: b.contact_email || null, plan_id: b.plan_id || null, currency: String(b.currency || 'INR').toUpperCase(),
-          custom_price: num(b.custom_price), ...(typeof b.require_2fa === 'boolean' ? { require_2fa: b.require_2fa } : {}), status: b.status || 'active', billing_cycle: b.billing_cycle || 'monthly', notes: b.notes || null }
+          custom_price: num(b.custom_price), ...(typeof b.billing_exempt === 'boolean' ? { billing_exempt: b.billing_exempt } : {}), ...(typeof b.require_2fa === 'boolean' ? { require_2fa: b.require_2fa } : {}), status: b.status || 'active', billing_cycle: b.billing_cycle || 'monthly', notes: b.notes || null }
         if (!rec.name) return fail('Client name is required')
+        if (b.id) { const { data: prev } = await svc.from('clients').select('suspended_reason').eq('id', b.id).maybeSingle(); rec.suspended_reason = rec.status === 'suspended' ? (prev?.suspended_reason || 'manual') : null }
         const r = b.id ? await svc.from('clients').update(rec).eq('id', b.id).select().single() : await svc.from('clients').insert(rec).select().single()
         if (r.error) return fail(r.error.message)
         return NextResponse.json({ ok: true, id: r.data.id })
@@ -126,9 +127,10 @@ export async function POST(req: NextRequest) {
         if (!inv) return fail('Invoice not found', 404)
         if (inv.status !== 'paid') await applyAddon(svc, inv, 1)
         await svc.from('client_invoices').update({ status: 'paid', paid_on: b.paid_on || today(), paid_amount: num(b.paid_amount) ?? inv.amount, payment_ref: b.payment_ref || null }).eq('id', b.id)
-        return NextResponse.json({ ok: true })
+        const reopened = await maybeUnfreeze(svc, inv.client_id)
+        return NextResponse.json({ ok: true, reopened })
       }
-      case 'invoice_void': { await svc.from('client_invoices').update({ status: 'void' }).eq('id', b.id); return NextResponse.json({ ok: true }) }
+      case 'invoice_void': { const { data: vi } = await svc.from('client_invoices').select('client_id').eq('id', b.id).maybeSingle(); await svc.from('client_invoices').update({ status: 'void' }).eq('id', b.id); if (vi) await maybeUnfreeze(svc, vi.client_id); return NextResponse.json({ ok: true }) }
       case 'invoice_reopen': {
         const { data: inv } = await svc.from('client_invoices').select('*').eq('id', b.id).maybeSingle()
         if (inv?.status === 'paid') await applyAddon(svc, inv, -1)
@@ -138,6 +140,7 @@ export async function POST(req: NextRequest) {
         const rows = [
           { key: 'bank_details_inr', value: String(b.bank_inr || '').slice(0, 2000), updated_at: now },
           { key: 'bank_details_usd', value: String(b.bank_usd || '').slice(0, 2000), updated_at: now },
+          { key: 'support_email', value: String(b.support_email || '').trim().slice(0, 200), updated_at: now },
           { key: 'inr_per_usd', value: String(Number(b.inr_per_usd) > 0 ? Number(b.inr_per_usd) : ''), updated_at: now },
         ]
         await svc.from('platform_settings').upsert(rows, { onConflict: 'key' })

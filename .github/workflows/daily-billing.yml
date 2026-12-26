@@ -1,0 +1,22 @@
+name: Daily billing check
+on:
+  schedule:
+    - cron: '35 18 * * *'   # 18:35 UTC = 00:05 IST every day
+  workflow_dispatch: {}
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trials, reminders and overdue pauses
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o out.json -w '%{http_code}' --max-time 120 -X POST \
+              -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/billing-daily") || code=000
+            echo "attempt $i -> HTTP $code"; cat out.json 2>/dev/null; echo
+            [ "$code" = "200" ] && exit 0
+            sleep 60
+          done
+          exit 1

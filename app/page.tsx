@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import ContactForm from '@/components/ContactForm'
 import Logo from '@/components/Logo'
+import PricingSection from '@/components/PricingSection'
+import { createServiceClient } from '@/lib/supabase/server'
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://procureiq-gdja.onrender.com'
 
@@ -36,7 +38,8 @@ const FAQ = [
   { q: 'Can it connect to our accounting system?', a: 'Yes. Approved bills can be pushed to your accounting system against the right ledger account with the supporting documents attached. Get in touch to confirm your system is supported.' },
   { q: 'How do people sign in?', a: 'With their company Google account. Access is limited to people an administrator has added, and each person only sees what their role allows.' },
   { q: 'Is our data safe?', a: 'Data is stored in a managed database with row-level security, attachments are kept private and every action is recorded in an audit log.' },
-  { q: 'How do I get started or see a demo?', a: 'Send us a message using the form below and we will get back to you by email.' },
+  { q: 'How do I get started?', a: 'Start the 7-day free trial: sign in with your company Google account, set up your organisation, choose a plan and you are in. No card is needed, and there is nobody to call.' },
+  { q: 'How does billing work?', a: 'After the trial, you are invoiced monthly in advance and pay by bank transfer within 7 days, in INR for India and USD elsewhere. You can switch plans from the Billing screen at any time.' },
 ]
 
 const css = `
@@ -126,7 +129,19 @@ html{scroll-behavior:smooth}
 @media (max-width:600px){.hp-grid,.hp-steps,.hp-row{grid-template-columns:1fr}.hp-sec{padding:58px 0}.hp-links{gap:14px}}
 `
 
-export default function HomePage() {
+export const revalidate = 300
+
+async function getPlans() {
+  try {
+    const svc = createServiceClient()
+    const { data: plans } = await svc.from('plans').select('id, name, max_entities, max_users').eq('is_active', true).order('price_monthly')
+    const { data: pr } = await svc.from('plan_prices').select('plan_id, currency, price_monthly, extra_user_price').in('currency', ['INR', 'USD'])
+    return (plans || []).map((p: any) => ({ ...p, prices: Object.fromEntries((pr || []).filter((r: any) => r.plan_id === p.id).map((r: any) => [r.currency, r])) }))
+  } catch { return [] }
+}
+
+export default async function HomePage() {
+  const plans = await getPlans()
   const ld = {
     '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'ProcureIQ', applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web', url: SITE,
@@ -143,6 +158,7 @@ export default function HomePage() {
           <nav className="hp-links" aria-label="Main">
             <a href="#features" className="hp-hide">Features</a>
             <a href="#how" className="hp-hide">How it works</a>
+            <a href="#pricing" className="hp-hide">Pricing</a>
             <a href="#faq" className="hp-hide">FAQ</a>
             <a href="#contact">Contact</a>
             <a href="/auth/login" className="hp-btn hp-btn-primary" style={{ padding: '9px 18px' }}>Sign in</a>
@@ -157,8 +173,8 @@ export default function HomePage() {
             <h1>Procurement approvals, <em>without the chasing.</em></h1>
             <p className="lead">Raise, approve and pay purchase requests across your companies, with every step recorded and approved bills flowing straight into your accounts.</p>
             <div className="hp-cta">
-              <a href="#contact" className="hp-btn hp-btn-primary">Talk to us</a>
-              <a href="/auth/login" className="hp-btn hp-btn-ghost">Sign in</a>
+              <a href="/signup" className="hp-btn hp-btn-primary">Start 7-day free trial</a>
+              <a href="#pricing" className="hp-btn hp-btn-ghost">See pricing</a>
             </div>
           </div>
           <div className="hp-mock" aria-hidden="true">
@@ -231,6 +247,8 @@ export default function HomePage() {
         </div>
       </section>
 
+      <PricingSection plans={plans} />
+
       <section className="hp-sec alt" id="faq">
         <div className="hp-wrap">
           <h2 className="hp-h2">Frequently asked questions</h2>
@@ -244,8 +262,8 @@ export default function HomePage() {
       <section className="hp-sec" id="contact">
         <div className="hp-wrap hp-contact">
           <div>
-            <h2 className="hp-h2">Let us talk</h2>
-            <p className="hp-sub">Interested in ProcureIQ, want a walkthrough, or have a question? Send us a note and we will reply by email.</p>
+            <h2 className="hp-h2">Questions?</h2>
+            <p className="hp-sub">Have a question before you start? Send us a note and we will reply by email.</p>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, color: '#4b4560', fontSize: 15, lineHeight: 2 }}>
               <li>✉️ Your message goes straight to our team</li>
               <li>⏱️ We usually reply within one working day</li>
@@ -259,7 +277,7 @@ export default function HomePage() {
       <footer className="hp-foot">
         <div className="hp-wrap">
           <Logo size={32} dark />
-          <span>© {new Date().getFullYear()} ProcureIQ. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} ProcureIQ. All rights reserved. · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span>
           <a href="/auth/login" style={{ color: '#fff', fontWeight: 600 }}>Sign in →</a>
         </div>
       </footer>

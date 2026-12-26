@@ -20,10 +20,10 @@ export async function POST(req: NextRequest) {
   const model = adminMems.find((m: any) => m.company_id === links?.[0]?.company_id) || adminMems[0]
 
   if (clientId) {
-    const { data: cl } = await svc.from('clients').select('plan_id, extra_entities').eq('id', clientId).maybeSingle()
+    const { data: cl } = await svc.from('clients').select('plan_id, extra_entities, billing_exempt').eq('id', clientId).maybeSingle()
     const { data: pl } = cl?.plan_id ? await svc.from('plans').select('max_entities').eq('id', cl.plan_id).maybeSingle() : { data: null as any }
     const { count } = await svc.from('client_companies').select('company_id', { count: 'exact', head: true }).eq('client_id', clientId)
-    if (pl?.max_entities != null && (count || 0) + 1 > pl.max_entities + (cl?.extra_entities || 0))
+    if (!cl?.billing_exempt && pl?.max_entities != null && (count || 0) + 1 > pl.max_entities + (cl?.extra_entities || 0))
       return NextResponse.json({ error: `PLAN_LIMIT_ENTITIES: your plan allows ${pl.max_entities + (cl?.extra_entities || 0)} entities and all are in use. Pay for an extra entity from Billing first.` }, { status: 402 })
   }
   const { data: co, error } = await svc.from('companies').insert({ name, code, currency: b.currency || 'INR', country: b.country || null, is_active: true }).select().single()

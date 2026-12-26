@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
 
       // New user with no company — redirect to a "pending access" page
       if (!memberships?.length) {
+        if (next.startsWith('/onboarding')) return NextResponse.redirect(`${origin}${next}`)
         return NextResponse.redirect(`${origin}/auth/pending`)
       }
 

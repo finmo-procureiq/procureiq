@@ -20,11 +20,13 @@ export function monthlyAmount(client: any, plan: any) {
 }
 
 // Creates this month's invoice (issued in advance) for every ACTIVE client that has a price. Safe to run twice: one per client per month.
-export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean } = {}) {
+export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean; clientIds?: string[] } = {}) {
   const now = istDate(); const today = ymd(now)
   const period = now.toLocaleString('en-US', { month: 'short', year: 'numeric' })
   const tag = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
-  const { data: clients } = await svc.from('clients').select('*').eq('status', 'active').order('created_at')
+  let q = svc.from('clients').select('*').eq('status', 'active').eq('billing_exempt', false).order('created_at')
+  if (opts.clientIds) q = q.in('id', opts.clientIds)
+  const { data: clients } = await q
   const { data: plans } = await svc.from('plans').select('*')
   const { data: prices } = await svc.from('plan_prices').select('*')
   const { data: all } = await svc.from('clients').select('id').order('created_at')
@@ -78,4 +80,73 @@ export async function applyAddon(svc: any, inv: any, sign: 1 | -1) {
   const { data: c } = await svc.from('clients').select(col).eq('id', inv.client_id).maybeSingle()
   const next = Math.max(0, Number((c as any)?.[col] || 0) + sign * Number(inv.addon_qty))
   await svc.from('clients').update({ [col]: next }).eq('id', inv.client_id)
+}
+
+
+const daysBetween = (a: string, b: string) => Math.round((new Date(b + 'T00:00:00').getTime() - new Date(a + 'T00:00:00').getTime()) / 86400000)
+export const REMINDER_DAYS_BEFORE_DUE = 2   // invoice is due on day 7, so reminders start on day 5
+
+async function supportLine(svc: any) {
+  const { data } = await svc.from('platform_settings').select('value').eq('key', 'support_email').maybeSingle()
+  return data?.value ? ` To tell us about a payment you have already made, email ${data.value}.` : ''
+}
+
+// Reopens an account that was paused for an overdue invoice, once nothing overdue is left.
+export async function maybeUnfreeze(svc: any, clientId: string) {
+  const { data: c } = await svc.from('clients').select('status, suspended_reason').eq('id', clientId).maybeSingle()
+  if (c?.status !== 'suspended' || c.suspended_reason !== 'overdue') return false
+  const today = ymd(istDate())
+  const { data: od } = await svc.from('client_invoices').select('id').eq('client_id', clientId).eq('kind', 'subscription').eq('status', 'issued').lt('due_on', today).limit(1)
+  if (od?.length) return false
+  await svc.from('clients').update({ status: 'active', suspended_reason: null }).eq('id', clientId)
+  await notifyAdmins(svc, clientId, 'Your ProcureIQ account is open again', 'Thank you. Your payment is confirmed and everyone in your organisation can use ProcureIQ again.')
+  return true
+}
+
+// Run once a day. Ends trials, sends reminders from day 5, pauses accounts whose invoice is past its due date.
+// Clients marked billing_exempt are never invoiced, reminded or paused.
+export async function runDailyBilling(svc: any) {
+  const today = ymd(istDate())
+  const log: any = { trial_converted: [], trial_ended_no_plan: [], trial_reminded: [], reminded: [], paused: [] }
+  const support = await supportLine(svc)
+
+  const { data: trials } = await svc.from('clients').select('*').eq('status', 'trial').eq('billing_exempt', false).not('trial_ends_on', 'is', null)
+  for (const c of trials || []) {
+    if (c.trial_ends_on < today) {
+      if (c.plan_id) {
+        await svc.from('clients').update({ status: 'active', started_on: today }).eq('id', c.id)
+        await generateMonthlyInvoices(svc, { clientIds: [c.id] })
+        await notifyAdmins(svc, c.id, 'Your free trial has ended', 'Your 7-day free trial is over and your first invoice has been raised. Open Billing to see it and how to pay. Your account is paused if it is not paid by the due date.')
+        log.trial_converted.push(c.name)
+      } else {
+        await svc.from('clients').update({ status: 'suspended', suspended_reason: 'trial_ended' }).eq('id', c.id)
+        log.trial_ended_no_plan.push(c.name)
+      }
+    } else if (daysBetween(today, c.trial_ends_on) === 2) {
+      await notifyAdmins(svc, c.id, 'Your free trial ends in 2 days', `Your free trial ends on ${c.trial_ends_on}. Your first invoice is raised then. You can change plan any time from Billing.`)
+      log.trial_reminded.push(c.name)
+    }
+  }
+
+  const { data: open } = await svc.from('client_invoices').select('*').eq('kind', 'subscription').eq('status', 'issued')
+  const { data: cls } = await svc.from('clients').select('id, name, status, billing_exempt')
+  const cmap = new Map<string, any>((cls || []).map((c: any) => [c.id, c]))
+  for (const inv of open || []) {
+    const c = cmap.get(inv.client_id)
+    if (!c || c.billing_exempt || c.status === 'closed') continue
+    const amt = `${inv.currency} ${Number(inv.amount).toLocaleString('en-IN')}`
+    if (inv.due_on < today) {
+      if (c.status === 'active' || c.status === 'trial') {
+        await svc.from('clients').update({ status: 'suspended', suspended_reason: 'overdue' }).eq('id', c.id)
+        c.status = 'suspended'
+        await notifyAdmins(svc, c.id, 'Your ProcureIQ account is paused', `Invoice ${inv.invoice_no} (${amt}) was due on ${inv.due_on} and is unpaid. Your account reopens automatically once the payment is confirmed. Open Billing for the bank details.${support}`)
+        log.paused.push(c.name)
+      }
+    } else if (daysBetween(today, inv.due_on) <= REMINDER_DAYS_BEFORE_DUE && inv.last_reminded_on !== today && c.status !== 'suspended') {
+      await notifyAdmins(svc, c.id, `Invoice ${inv.invoice_no} is due ${inv.due_on}`, `Invoice ${inv.invoice_no} (${amt}) is due on ${inv.due_on}. If it is not paid by then your ProcureIQ account will be paused until payment is received. Open Billing for the bank details.${support}`)
+      await svc.from('client_invoices').update({ last_reminded_on: today }).eq('id', inv.id)
+      log.reminded.push(`${c.name} ${inv.invoice_no}`)
+    }
+  }
+  return { date: today, ...log }
 }

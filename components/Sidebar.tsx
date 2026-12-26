@@ -1,4 +1,5 @@
 'use client'
+import { isBarePath } from '@/lib/publicPaths'
 import Logo from '@/components/Logo'
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/browser'
@@ -65,7 +66,7 @@ export default function Sidebar() {
     window.location.href = '/auth/login'
   }
 
-  if (pathname === '/' || pathname?.startsWith('/auth')) return null
+  if (isBarePath(pathname || '')) return null
 
   // Show a link only if the user's roles allow that screen.
   // Until roles load, show nothing sensitive (avoids a flash of admin links).
