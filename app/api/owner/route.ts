@@ -69,6 +69,35 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ client: row(c), entities: mine, unlinked: free, users, invoices: (invoices || []).filter((i: any) => i.client_id === id), plans: plansOut })
   }
 
+  // Read-only support view of one client. Needs a typed reason; every use is written to the client's own audit trail.
+  if (view === 'support') {
+    const id = u.searchParams.get('id') || ''
+    const reason = (u.searchParams.get('reason') || '').trim()
+    if (reason.length < 5) return NextResponse.json({ error: 'Please type a reason (at least 5 characters)' }, { status: 400 })
+    const c = (clients || []).find((x: any) => x.id === id)
+    if (!c) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
+    const ids = (links || []).filter((l: any) => l.client_id === id).map((l: any) => l.company_id)
+    if (!ids.length) return NextResponse.json({ entities: [], requests: [], suppliers: {}, users: [], audit: [] })
+    const { data: cos } = await svc.from('companies').select('id, name, code, currency').in('id', ids)
+    const name = (cid: string) => (cos || []).find((x: any) => x.id === cid)?.code || ''
+    const { data: pos } = await svc.from('purchase_orders').select('po_number, description, amount, currency, status, current_level, company_id, created_at').in('company_id', ids).order('created_at', { ascending: false }).limit(40)
+    const { data: sup } = await svc.from('suppliers').select('status, company_id').in('company_id', ids)
+    const suppliers: Record<string, number> = {}; for (const x of sup || []) suppliers[x.status || 'unknown'] = (suppliers[x.status || 'unknown'] || 0) + 1
+    const mem = (members || []).filter((m: any) => ids.includes(m.company_id))
+    const uids = Array.from(new Set(mem.map((m: any) => m.user_id)))
+    const { data: prof } = uids.length ? await svc.from('user_profiles').select('id, full_name, email, last_login_at').in('id', uids) : { data: [] as any[] }
+    const users = uids.map(uid => { const p = (prof || []).find((x: any) => x.id === uid); return { name: p?.full_name || p?.email || '', email: p?.email || '', last_login: p?.last_login_at || null, roles: Array.from(new Set(mem.filter((m: any) => m.user_id === uid).flatMap((m: any) => m.roles || []))) } })
+    const { data: logs } = await svc.from('audit_log').select('company_id, user_name, action, entity_type, entity_ref, created_at').in('company_id', ids).order('created_at', { ascending: false }).limit(60)
+    // Record the access in each of the client's entities (shows in their Audit Trail)
+    const stamp = (cos || []).map((co: any) => ({ company_id: co.id, company_name: co.name, user_id: o.user.id, user_name: 'NodIQ platform support', user_email: o.user.email || 'support', user_role: 'PLATFORM_OWNER', action: 'SUPPORT_VIEW', entity_type: 'account', entity_ref: 'Read-only support view', new_values: { reason }, severity: 'warning' }))
+    if (stamp.length) await svc.from('audit_log').insert(stamp)
+    return NextResponse.json({
+      entities: cos || [], suppliers, users,
+      requests: (pos || []).map((x: any) => ({ po: x.po_number, entity: name(x.company_id), description: x.description, amount: x.amount, currency: x.currency, status: x.status, level: x.current_level, created: x.created_at })),
+      audit: (logs || []).map((x: any) => ({ entity: name(x.company_id), who: x.user_name, action: x.action, type: x.entity_type, ref: x.entity_ref, at: x.created_at })),
+    })
+  }
+
   const { data: setRows } = await svc.from('platform_settings').select('key, value').in('key', ['bank_details', 'bank_details_inr', 'bank_details_usd', 'inr_per_usd', 'support_email', 'legal_sg_entity', 'legal_in_entity', 'inv_in_gstin', 'inv_in_address', 'inv_in_state', 'inv_in_sac', 'inv_in_pan', 'inv_sg_uen', 'inv_sg_address', 'inv_gst_rate', 'legal_dpo_email', 'legal_grievance_officer', 'legal_data_region'])
   const st = (k: string) => (setRows || []).find((r: any) => r.key === k)?.value || ''
   const rows = (clients || []).map(row)

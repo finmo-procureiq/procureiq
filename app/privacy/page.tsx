@@ -1,6 +1,6 @@
 import LegalPage from '@/components/LegalPage'
 import { getLegal, LEGAL_VERSION } from '@/lib/legal'
-import { PRODUCT } from '@/lib/brand'
+import { PRODUCT, COMPANY } from '@/lib/brand'
 export const metadata = { title: 'Privacy Policy | ProcureIQ' }
 export const revalidate = 300
 const h: any = { fontSize: 19, margin: '26px 0 6px' }
@@ -59,6 +59,7 @@ export default async function Privacy() {
 
       <h2 style={h}>7. Security</h2>
       <p>We protect data with encryption in transit, access controls and row-level security that separate each customer&apos;s data, two-step verification for every user, private document storage, and an audit trail. No system is perfectly secure. If a breach affects personal data, we will tell the affected organisation without undue delay so it can meet its own duties, and we notify regulators and individuals where we are the responsible party and the law requires (for example within 3 calendar days to Singapore&apos;s PDPC once a breach is assessed as notifiable, and promptly to India&apos;s Data Protection Board and affected individuals).</p>
+      <p><strong>Support access:</strong> to resolve a question or fault you raise, authorised {COMPANY} support staff can open a read-only view of your organisation&apos;s requests, users and audit trail. They cannot change your data from that view, they must record a reason, and each use is written to your organisation&apos;s Audit Trail so your Admin can see it.</p>
 
       <h2 style={h}>8. Your rights</h2>
       <p>Depending on where you are, you can ask us to: tell you what personal data we hold and how it is used; correct or complete it; erase it; give you a copy; restrict or object to some uses; and <strong>withdraw your consent</strong> (withdrawing is as easy as giving it: email us, or ask your Admin to remove your access). In India you can also nominate someone to exercise your rights if you die or cannot, and you can complain to us first and then to the Data Protection Board of India. In Singapore you can complain to the PDPC, and in the EU or UK to your data protection authority. We aim to reply within 30 days, and in any case within the time the law sets (in India, no more than 90 days). For data your organisation controls, we will pass your request to your organisation.</p>

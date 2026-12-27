@@ -240,6 +240,43 @@ function PriceGrid({ p, save }: any) {
     </div>)
 }
 
+function SupportView({ id }: { id: string }) {
+  const [reason, setReason] = useState('')
+  const [d, setD] = useState<any>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function open() {
+    setBusy(true); setErr('')
+    try { const r = await fetch('/api/owner?view=support&id=' + id + '&reason=' + encodeURIComponent(reason)); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Failed'); setD(j) } catch (e: any) { setErr(e.message) }
+    setBusy(false)
+  }
+  const when = (x: any) => x ? String(x).slice(0, 16).replace('T', ' ') : '—'
+  return (
+    <div style={{ ...card, marginBottom: 16, borderColor: '#c4b5fd' }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>Support view <span style={{ fontWeight: 400, fontSize: 12, color: '#6b7280' }}>(read-only)</span></div>
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 10 }}>See this client&apos;s requests, approval stages, suppliers, users and audit trail to help with a question. Nothing can be changed from here. Each use is recorded in the client&apos;s own Audit Trail with your reason.</div>
+      {!d && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input style={{ ...inp, flex: '1 1 260px', width: 'auto' }} placeholder="Reason, e.g. client asked why a request is stuck" value={reason} onChange={e => setReason(e.target.value)} />
+        <button style={btn()} disabled={busy || reason.trim().length < 5} onClick={open}>{busy ? 'Opening…' : 'Open support view'}</button>
+      </div>}
+      {err && <div style={{ color: '#991b1b', fontSize: 13, marginTop: 8 }}>{err}</div>}
+      {d && <div>
+        <div style={{ background: '#fef9c3', color: '#854d0e', fontSize: 12, padding: '6px 10px', borderRadius: 8, marginBottom: 10 }}>Viewing as platform support, read-only. Reason: {reason}. <button style={{ ...btn(false), padding: '3px 8px', fontSize: 12, marginLeft: 6 }} onClick={() => { setD(null); setReason('') }}>Close</button></div>
+        <div style={{ fontSize: 12, color: '#374151', marginBottom: 8 }}><b>Entities:</b> {(d.entities || []).map((e: any) => e.code).join(', ') || '—'} &nbsp; <b>Suppliers:</b> {Object.entries(d.suppliers || {}).map(([k, v]) => `${v} ${k}`).join(', ') || '0'}</div>
+        <div style={{ fontWeight: 600, fontSize: 13, margin: '10px 0 4px' }}>Users</div>
+        <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr>{['Name', 'Email', 'Roles', 'Last sign-in'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead><tbody>
+          {(d.users || []).map((x: any, i: number) => <tr key={i}><td style={td}>{x.name}</td><td style={td}>{x.email}</td><td style={td}>{(x.roles || []).join(', ')}</td><td style={td}>{when(x.last_login)}</td></tr>)}</tbody></table></div>
+        <div style={{ fontWeight: 600, fontSize: 13, margin: '10px 0 4px' }}>Latest requests (40)</div>
+        <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr>{['Ref', 'Entity', 'Description', 'Amount', 'Status', 'Waiting at', 'Created'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead><tbody>
+          {(d.requests || []).map((x: any, i: number) => <tr key={i}><td style={td}>{x.po}</td><td style={td}>{x.entity}</td><td style={td}>{x.description}</td><td style={td}>{x.currency} {Number(x.amount).toLocaleString()}</td><td style={td}>{x.status}</td><td style={td}>{x.level || '—'}</td><td style={td}>{when(x.created)}</td></tr>)}</tbody></table></div>
+        <div style={{ fontWeight: 600, fontSize: 13, margin: '10px 0 4px' }}>Audit trail (latest 60)</div>
+        <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr>{['When', 'Entity', 'Who', 'Action', 'On'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead><tbody>
+          {(d.audit || []).map((x: any, i: number) => <tr key={i}><td style={td}>{when(x.at)}</td><td style={td}>{x.entity}</td><td style={td}>{x.who}</td><td style={td}>{x.action}</td><td style={td}>{x.type} {x.ref || ''}</td></tr>)}</tbody></table></div>
+      </div>}
+    </div>
+  )
+}
+
 function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
   const [d, setD] = useState<any>(null)
   const [msg, setMsg] = useState('')
@@ -266,6 +303,8 @@ function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
         {[['Entities', `${c.entities}${p?.max_entities != null ? ' / ' + (p.max_entities + (c.extra_entities || 0)) : ''}`], ['Users', `${c.users}${p?.max_users != null ? ' / ' + (p.max_users + (c.extra_users || 0)) : ''}`], ['Requests', String(c.requests)], ['Approved spend', moneyMap(c.spend)], ['Last activity', c.last_activity ? String(c.last_activity).slice(0, 10) : '—'], ['Outstanding', c.billing.outstanding ? money(c.billing.outstanding, c.price_currency) : '0']].map(([l, v]) => (
           <div key={l} style={{ ...card, flex: '1 1 150px', padding: 12 }}><div style={{ fontSize: 11, color: '#6b7280', fontWeight: 600 }}>{l.toUpperCase()}</div><div style={{ fontSize: 16, fontWeight: 700, marginTop: 3 }}>{v}</div></div>))}
       </div>
+
+      <SupportView id={id} />
 
       <div style={{ ...card, marginBottom: 16 }}>
         <div style={{ fontWeight: 700, marginBottom: 10 }}>Account &amp; pricing</div>
