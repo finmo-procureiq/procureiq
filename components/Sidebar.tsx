@@ -109,10 +109,10 @@ export default function Sidebar() {
 
       {/* Global search + bell */}
       <div style={{ padding:'8px 12px', borderBottom:'1px solid rgba(255,255,255,0.08)', display:'flex', alignItems:'center', gap:'4px' }}>
-        <div style={{ flex:1 }}><GlobalSearch /></div>
+        <div style={{ flex:1, minWidth:0, overflow:'hidden' }}><GlobalSearch /></div>
         <NotificationBell />
-        <Link href="/account/security" title="Security (2-step)" aria-label="Security (2-step)" style={{ fontSize:'16px', textDecoration:'none', padding:'4px 5px', lineHeight:1 }}>🔒</Link>
-        {can('/billing') && <Link href="/account/close" title="Account & data" aria-label="Account & data" style={{ fontSize:'16px', textDecoration:'none', padding:'4px 5px', lineHeight:1 }}>📦</Link>}
+        <Link href="/account/security" title="Security (2-step)" aria-label="Security (2-step)" style={{ fontSize:'16px', textDecoration:'none', padding:'4px 3px', lineHeight:1, flexShrink:0 }}>🔒</Link>
+        {can('/billing') && <Link href="/account/close" title="Account & data" aria-label="Account & data" style={{ fontSize:'16px', textDecoration:'none', padding:'4px 3px', lineHeight:1, flexShrink:0 }}>📦</Link>}
       </div>
 
       <nav style={{ flex:1, padding:'8px 0', overflowY:'auto' }}>

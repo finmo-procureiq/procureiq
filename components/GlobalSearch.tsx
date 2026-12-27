@@ -91,7 +91,7 @@ export default function GlobalSearch() {
       onMouseLeave={e => (e.currentTarget.style.background='none')}>
       <span>🔍</span>
       <span style={{ fontSize:'12px' }}>Search</span>
-      <span style={{ marginLeft:'auto', fontSize:'10px', background:'rgba(255,255,255,0.1)', padding:'1px 6px', borderRadius:'4px', color:'rgba(255,255,255,0.3)' }}>⌘K</span>
+      
     </button>
   )
 
