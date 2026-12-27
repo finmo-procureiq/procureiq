@@ -350,3 +350,6 @@ WHERE action = 'EXPORT'
   AND created_at > NOW() - INTERVAL '30 days'
 ORDER BY created_at DESC;
 ```
+
+## Brand
+Company name (NodIQ) and product name (ProcureIQ) live in `lib/brand.ts`. To rename the product later: `scripts/rename-product.sh ProcureIQ NewName`, review the diff, build, deploy. The legal entity names used on invoices come from Owner console > Legal, not from code.

@@ -1,5 +1,6 @@
 import LegalPage from '@/components/LegalPage'
 import { getLegal, LEGAL_VERSION } from '@/lib/legal'
+import { COMPANY, PRODUCT } from '@/lib/brand'
 export const metadata = { title: 'Terms of Service | ProcureIQ' }
 export const revalidate = 300
 const h: any = { fontSize: 19, margin: '26px 0 6px' }
@@ -10,7 +11,7 @@ export default async function Terms() {
   const ind = L.india || '[India company name, CIN and address: to be added]'
   return (
     <LegalPage title="Terms of Service" version={LEGAL_VERSION}>
-      <p>These terms are the agreement between your organisation (&quot;you&quot;, the &quot;Customer&quot;) and ProcureIQ for the ProcureIQ web application (the &quot;Service&quot;). The person who signs up confirms they are authorised to accept them for the organisation.</p>
+      <p>These terms are the agreement between your organisation (&quot;you&quot;, the &quot;Customer&quot;) and {COMPANY} for the {PRODUCT} web application (the &quot;Service&quot;). The person who signs up confirms they are authorised to accept them for the organisation.</p>
 
       <h2 style={h}>1. Who you are contracting with</h2>
       <p>If your organisation is billed in Indian rupees (INR), your contract is with <strong>{ind}</strong> (the &quot;India entity&quot;). Everyone else is billed in US dollars (USD) and contracts with <strong>{sg}</strong> (the &quot;Singapore entity&quot;). &quot;We&quot; means the entity you contract with. Each invoice names the entity that issued it.</p>

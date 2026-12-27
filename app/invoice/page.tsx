@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { PRODUCT } from '@/lib/brand'
 
 const fmt = (n: number, c: string) => { try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: c, minimumFractionDigits: 2 }).format(n) } catch { return `${c} ${n.toFixed(2)}` } }
 
@@ -40,7 +41,7 @@ export default function InvoicePage() {
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 16 }}>
         <thead><tr><th style={{ textAlign: 'left', borderBottom: '1px solid #111', padding: '6px 0' }}>Description</th>{s.sac && isTax && <th style={{ textAlign: 'left', borderBottom: '1px solid #111' }}>SAC</th>}<th style={{ textAlign: 'right', borderBottom: '1px solid #111' }}>Amount</th></tr></thead>
-        <tbody><tr><td style={{ padding: '10px 0' }}>ProcureIQ subscription{i.period_label ? ` · ${i.period_label}` : ''}</td>{s.sac && isTax && <td>{s.sac}</td>}<td style={{ textAlign: 'right' }}>{fmt(sub, i.currency)}</td></tr></tbody>
+        <tbody><tr><td style={{ padding: '10px 0' }}>{PRODUCT} subscription{i.period_label ? ` · ${i.period_label}` : ''}</td>{s.sac && isTax && <td>{s.sac}</td>}<td style={{ textAlign: 'right' }}>{fmt(sub, i.currency)}</td></tr></tbody>
       </table>
       <div style={{ maxWidth: 320, marginLeft: 'auto' }}>
         {isTax && row('Subtotal', fmt(sub, i.currency))}

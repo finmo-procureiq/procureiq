@@ -1,5 +1,6 @@
 import LegalPage from '@/components/LegalPage'
 import { getLegal, LEGAL_VERSION } from '@/lib/legal'
+import { PRODUCT } from '@/lib/brand'
 export const metadata = { title: 'Privacy Policy | ProcureIQ' }
 export const revalidate = 300
 const h: any = { fontSize: 19, margin: '26px 0 6px' }
@@ -16,7 +17,7 @@ export default async function Privacy() {
   return (
     <LegalPage title="Privacy Policy" version={LEGAL_VERSION}>
       <div style={box}>
-        <strong>In short.</strong> We collect your name and work email to let you sign in, and the business information your organisation enters so we can run ProcureIQ for it. We use it only to provide and secure the service, bill for it and meet legal duties. We do not sell it or use it for advertising. You can ask to see, correct or delete it, or withdraw consent, at any time using the contact below.
+        <strong>In short.</strong> We collect your name and work email to let you sign in, and the business information your organisation enters so we can run {PRODUCT} for it. We use it only to provide and secure the service, bill for it and meet legal duties. We do not sell it or use it for advertising. You can ask to see, correct or delete it, or withdraw consent, at any time using the contact below.
       </div>
 
       <h2 style={h}>1. Who is responsible</h2>

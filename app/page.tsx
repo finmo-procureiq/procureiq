@@ -3,6 +3,7 @@ import ContactForm from '@/components/ContactForm'
 import Logo from '@/components/Logo'
 import PricingSection from '@/components/PricingSection'
 import { createServiceClient } from '@/lib/supabase/server'
+import { COMPANY, PRODUCT } from '@/lib/brand'
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://procureiq-gdja.onrender.com'
 
@@ -277,7 +278,7 @@ export default async function HomePage() {
       <footer className="hp-foot">
         <div className="hp-wrap">
           <Logo size={32} dark />
-          <span>© {new Date().getFullYear()} ProcureIQ. All rights reserved. · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span>
+          <span>© {new Date().getFullYear()} {COMPANY}. {PRODUCT} is a product of {COMPANY}. All rights reserved. · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span>
           <a href="/auth/login" style={{ color: '#fff', fontWeight: 600 }}>Sign in →</a>
         </div>
       </footer>
