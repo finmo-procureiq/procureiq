@@ -5,7 +5,7 @@ import PricingSection from '@/components/PricingSection'
 import { createServiceClient } from '@/lib/supabase/server'
 import { COMPANY, PRODUCT } from '@/lib/brand'
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://procureiq-gdja.onrender.com'
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://getnodiq.com'
 
 export const metadata: Metadata = {
   title: 'ProcureIQ | Procurement approvals, without the chasing',
