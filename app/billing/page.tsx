@@ -16,7 +16,7 @@ export default function BillingPage() {
   useEffect(() => { load() }, [])
   // Keep the page current: refresh the plan, usage and invoices every 30s and when the tab regains focus.
   // (Only the data panels refresh; the billing-details form you may be typing in is left alone.)
-  const refresh = () => fetch('/api/billing?companyId=' + cid()).then(async r => { if (r.ok) setD(await r.json().catch(() => null)) }).catch(() => {})
+  const refresh = () => fetch('/api/billing?companyId=' + cid()).then(async r => { if (r.ok) { const j = await r.json().catch(() => null); if (j) setD(j) } }).catch(() => {})
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === 'visible') refresh() }, 30000)
     const onVis = () => { if (document.visibilityState === 'visible') refresh() }
