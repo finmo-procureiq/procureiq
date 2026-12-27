@@ -9,14 +9,20 @@ export default function BillingPage() {
   const [d, setD] = useState<any>(null)
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
+  const [det, setDet] = useState<any>({ name: '', address: '', gstin: '' })
+  const [detNote, setDetNote] = useState('')
   const cid = () => localStorage.getItem('activeCompanyId') || ''
-  const load = () => fetch('/api/billing?companyId=' + cid()).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) setErr(j.error || 'Could not load'); else setD(j) })
+  const load = () => fetch('/api/billing?companyId=' + cid()).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) setErr(j.error || 'Could not load'); else { setD(j); setDet({ name: j.client?.bill_name || '', address: j.client?.bill_address || '', gstin: j.client?.bill_gstin || '' }) } })
   useEffect(() => { load() }, [])
   async function addon(type: 'user' | 'entity') {
     const r = await fetch('/api/billing', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ companyId: cid(), type, qty: 1 }) })
     const j = await r.json().catch(() => ({}))
     setNote(r.ok ? `${j.existing ? 'You already have an unpaid' : 'Created'} add-on invoice ${j.invoice_no}. The extra ${type} is available once it is paid.` : (j.error || 'Failed'))
     load()
+  }
+  async function saveDetails() {
+    const r = await fetch('/api/billing', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ companyId: cid(), type: 'details', ...det }) })
+    const j = await r.json().catch(() => ({})); setDetNote(r.ok ? '✓ Saved. New invoices will carry these details.' : (j.error || 'Failed'))
   }
   async function choosePlan(planId: string, name: string) {
     if (!confirm(`Switch to the ${name} plan? It applies from your next invoice.`)) return
@@ -68,15 +74,25 @@ export default function BillingPage() {
           </div>
           {note && <div style={{ marginTop: 8, fontSize: 13, color: '#4c1d95', background: '#f5f3ff', padding: '8px 10px', borderRadius: 8 }}>{note}</div>}
         </div>)}
+      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+        <div style={{ fontWeight: 700, marginBottom: 4 }}>Billing details for your invoices</div>
+        <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Your legal company name and address as they should appear on invoices{d.currency === 'INR' ? ', and your GSTIN if you are GST-registered (this decides whether CGST + SGST or IGST is charged)' : ''}.</div>
+        <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
+          <input value={det.name} onChange={e => setDet({ ...det, name: e.target.value })} placeholder="Legal company name" style={{ padding: 8, border: '1px solid #d1d5db', borderRadius: 8 }} />
+          <textarea value={det.address} onChange={e => setDet({ ...det, address: e.target.value })} placeholder="Registered address" rows={3} style={{ padding: 8, border: '1px solid #d1d5db', borderRadius: 8 }} />
+          {d.currency === 'INR' && <input value={det.gstin} onChange={e => setDet({ ...det, gstin: e.target.value.toUpperCase() })} placeholder="GSTIN (optional)" maxLength={15} style={{ padding: 8, border: '1px solid #d1d5db', borderRadius: 8 }} />}
+          <div><button onClick={saveDetails} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#7c3aed', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>Save details</button>{detNote && <span style={{ marginLeft: 10, fontSize: 13, color: detNote.startsWith('✓') ? '#166534' : '#991b1b' }}>{detNote}</span>}</div>
+        </div>
+      </div>
       <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, overflowX: 'auto', marginBottom: 16 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr>{['Invoice', 'Period', 'Amount', 'Issued', 'Due', 'Status'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Invoice', 'Period', 'Amount', 'Issued', 'Due', 'Status', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
           <tbody>
-            {d.invoices.length === 0 && <tr><td style={td} colSpan={6}><span style={{ color: '#9ca3af' }}>No invoices yet.</span></td></tr>}
+            {d.invoices.length === 0 && <tr><td style={td} colSpan={7}><span style={{ color: '#9ca3af' }}>No invoices yet.</span></td></tr>}
             {d.invoices.map((i: any) => { const od = i.status === 'issued' && i.due_on < today; return (
               <tr key={i.invoice_no}><td style={{ ...td, fontWeight: 600 }}>{i.invoice_no}{i.kind === 'addon' ? ' (add-on)' : ''}</td><td style={td}>{i.period_label || '—'}</td><td style={td}>{money(i.amount, i.currency)}</td><td style={td}>{i.issued_on}</td>
                 <td style={{ ...td, color: od ? '#991b1b' : undefined }}>{i.due_on}</td>
-                <td style={td}>{i.status === 'paid' ? <span style={{ color: '#166534', fontWeight: 600 }}>Paid{i.paid_on ? ' on ' + i.paid_on : ''}</span> : od ? <span style={{ color: '#991b1b', fontWeight: 600 }}>Overdue</span> : <span style={{ color: '#854d0e', fontWeight: 600 }}>Due</span>}</td></tr>) })}
+                <td style={td}>{i.status === 'paid' ? <span style={{ color: '#166534', fontWeight: 600 }}>Paid{i.paid_on ? ' on ' + i.paid_on : ''}</span> : od ? <span style={{ color: '#991b1b', fontWeight: 600 }}>Overdue</span> : <span style={{ color: '#854d0e', fontWeight: 600 }}>Due</span>}</td><td style={td}><a href={`/invoice?no=${encodeURIComponent(i.invoice_no)}&companyId=${cid()}`} target="_blank" rel="noreferrer" style={{ color: '#5b21b6', fontWeight: 600 }}>View / print</a></td></tr>) })}
           </tbody>
         </table>
       </div>

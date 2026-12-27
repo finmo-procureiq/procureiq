@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ownerCtx } from '@/lib/owner'
-import { generateMonthlyInvoices, applyAddon, priceFor, maybeUnfreeze } from '@/lib/billing'
+import { generateMonthlyInvoices, applyAddon, priceFor, maybeUnfreeze, purgeClient, addDays } from '@/lib/billing'
 
 export const dynamic = 'force-dynamic'
 const today = () => new Date().toISOString().slice(0, 10)
@@ -69,14 +69,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ client: row(c), entities: mine, unlinked: free, users, invoices: (invoices || []).filter((i: any) => i.client_id === id), plans: plansOut })
   }
 
-  const { data: setRows } = await svc.from('platform_settings').select('key, value').in('key', ['bank_details', 'bank_details_inr', 'bank_details_usd', 'inr_per_usd', 'support_email', 'legal_sg_entity', 'legal_in_entity', 'legal_dpo_email', 'legal_grievance_officer', 'legal_data_region'])
+  const { data: setRows } = await svc.from('platform_settings').select('key, value').in('key', ['bank_details', 'bank_details_inr', 'bank_details_usd', 'inr_per_usd', 'support_email', 'legal_sg_entity', 'legal_in_entity', 'inv_in_gstin', 'inv_in_address', 'inv_in_state', 'inv_in_sac', 'inv_in_pan', 'inv_sg_uen', 'inv_sg_address', 'inv_gst_rate', 'legal_dpo_email', 'legal_grievance_officer', 'legal_data_region'])
   const st = (k: string) => (setRows || []).find((r: any) => r.key === k)?.value || ''
   const rows = (clients || []).map(row)
   const live = rows.filter((r: any) => ['active', 'trial'].includes(r.status))
   const mrr: Record<string, number> = {}; for (const r of live) if (r.status === 'active') mrr[r.price_currency] = (mrr[r.price_currency] || 0) + r.monthly_price
   const out: Record<string, number> = {}; const ovd: Record<string, number> = {}
   for (const i of invoices || []) { if (i.status !== 'issued') continue; out[i.currency] = (out[i.currency] || 0) + Number(i.amount); if (i.due_on < today()) ovd[i.currency] = (ovd[i.currency] || 0) + Number(i.amount) }
-  return NextResponse.json({ bank: { INR: st('bank_details_inr') || st('bank_details'), USD: st('bank_details_usd') }, inr_per_usd: Number(st('inr_per_usd')) || 0, support_email: st('support_email'), legal: { sg: st('legal_sg_entity'), india: st('legal_in_entity'), dpo: st('legal_dpo_email'), grievance: st('legal_grievance_officer'), region: st('legal_data_region') }, clients: rows, plans: plansOut, totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
+  return NextResponse.json({ bank: { INR: st('bank_details_inr') || st('bank_details'), USD: st('bank_details_usd') }, inr_per_usd: Number(st('inr_per_usd')) || 0, support_email: st('support_email'), inv: { in_gstin: st('inv_in_gstin'), in_address: st('inv_in_address'), in_state: st('inv_in_state'), in_sac: st('inv_in_sac'), in_pan: st('inv_in_pan'), sg_uen: st('inv_sg_uen'), sg_address: st('inv_sg_address'), gst_rate: st('inv_gst_rate') }, legal: { sg: st('legal_sg_entity'), india: st('legal_in_entity'), dpo: st('legal_dpo_email'), grievance: st('legal_grievance_officer'), region: st('legal_data_region') }, clients: rows, plans: plansOut, totals: { clients: rows.length, active: rows.filter((r: any) => r.status === 'active').length, trial: rows.filter((r: any) => r.status === 'trial').length, mrr, outstanding: out, overdue: ovd } })
 }
 
 // POST { action, ... }  (platform owner only)
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
         const rec: any = { name: String(b.name || '').trim(), contact_name: b.contact_name || null, contact_email: b.contact_email || null, plan_id: b.plan_id || null, currency: String(b.currency || 'INR').toUpperCase(),
           custom_price: num(b.custom_price), ...(typeof b.billing_exempt === 'boolean' ? { billing_exempt: b.billing_exempt } : {}), ...(typeof b.require_2fa === 'boolean' ? { require_2fa: b.require_2fa } : {}), status: b.status || 'active', ...(b.started_on ? { started_on: b.started_on } : {}), billing_cycle: b.billing_cycle || 'monthly', notes: b.notes || null }
         if (!rec.name) return fail('Client name is required')
-        if (b.id) { const { data: prev } = await svc.from('clients').select('suspended_reason').eq('id', b.id).maybeSingle(); rec.suspended_reason = rec.status === 'suspended' ? (prev?.suspended_reason || 'manual') : null }
+        if (b.id) { const { data: prev } = await svc.from('clients').select('suspended_reason, closed_at').eq('id', b.id).maybeSingle(); rec.suspended_reason = rec.status === 'suspended' ? (prev?.suspended_reason || 'manual') : rec.status === 'closed' ? 'closed' : null; if (rec.status !== 'closed') { rec.closed_at = null; rec.purge_after = null } else if (!prev?.closed_at) { rec.closed_at = new Date().toISOString(); rec.purge_after = addDays(today(), 30) } }
         const r = b.id ? await svc.from('clients').update(rec).eq('id', b.id).select().single() : await svc.from('clients').insert(rec).select().single()
         if (r.error) return fail(r.error.message)
         return NextResponse.json({ ok: true, id: r.data.id })
@@ -146,12 +146,22 @@ export async function POST(req: NextRequest) {
         await svc.from('platform_settings').upsert(rows, { onConflict: 'key' })
         return NextResponse.json({ ok: true })
       }
+      case 'client_purge': {
+        // Irreversible. Only for a closed client, and only after typing the client's name. deleteRecord removes the billing record too (test data).
+        const { data: cl } = await svc.from('clients').select('id, name, status').eq('id', b.client_id).maybeSingle()
+        if (!cl) return fail('Client not found')
+        if (cl.status !== 'closed' && !b.force) return fail('Close the client first (set its status to closed).')
+        if (String(b.confirm_name || '').trim() !== cl.name) return fail('Type the client name exactly to confirm')
+        const counts = await purgeClient(svc, cl.id, { deleteRecord: !!b.delete_record })
+        return NextResponse.json({ ok: true, deleted: counts })
+      }
       case 'legal_save': {
         const now = new Date().toISOString(); const v = (x: any) => String(x || '').trim().slice(0, 600)
         await svc.from('platform_settings').upsert([
           { key: 'legal_sg_entity', value: v(b.sg), updated_at: now }, { key: 'legal_in_entity', value: v(b.india), updated_at: now },
           { key: 'legal_dpo_email', value: v(b.dpo), updated_at: now }, { key: 'legal_grievance_officer', value: v(b.grievance), updated_at: now },
-          { key: 'legal_data_region', value: v(b.region), updated_at: now }], { onConflict: 'key' })
+          { key: 'legal_data_region', value: v(b.region), updated_at: now },
+          ...(b.inv ? [['inv_in_gstin', 15], ['inv_in_address', 400], ['inv_in_state', 2], ['inv_in_sac', 10], ['inv_in_pan', 10], ['inv_sg_uen', 30], ['inv_sg_address', 400], ['inv_gst_rate', 5]].map(([k, n]: any) => ({ key: k, value: String(b.inv[k.replace('inv_', '')] ?? '').trim().slice(0, n), updated_at: now })) : [])], { onConflict: 'key' })
         return NextResponse.json({ ok: true })
       }
       case 'plan_save': {

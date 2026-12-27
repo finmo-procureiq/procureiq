@@ -6,6 +6,33 @@ const istDate = (d = new Date()) => new Date(d.toLocaleString('en-US', { timeZon
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d) }
 
+// ---- Seller details and tax ----------------------------------------------------------------------------------------
+// Indian-rupee clients are invoiced by the India company, everyone else by the Singapore company. All details are set by the owner
+// (Clients & Billing > Legal details); nothing is hard-coded. GST is added on top of the plan price, only for INR invoices and only
+// once the India company's GSTIN has been entered. USD invoices carry no tax (export of services).
+export type Seller = { key: 'IN' | 'SG'; name: string; gstin: string; address: string; state: string; sac: string; uen: string }
+export const SELLER_KEYS = ['legal_in_entity', 'legal_sg_entity', 'inv_in_gstin', 'inv_in_address', 'inv_in_state', 'inv_in_sac', 'inv_in_pan', 'inv_sg_uen', 'inv_sg_address', 'inv_gst_rate'] as const
+export async function getSellers(svc: any): Promise<{ IN: Seller; SG: Seller; pan: string; rate: number }> {
+  const { data } = await svc.from('platform_settings').select('key, value').in('key', SELLER_KEYS as unknown as string[])
+  const g = (k: string) => String((data || []).find((r: any) => r.key === k)?.value || '').trim()
+  const rate = Number(g('inv_gst_rate')); 
+  return {
+    IN: { key: 'IN', name: g('legal_in_entity'), gstin: g('inv_in_gstin'), address: g('inv_in_address'), state: g('inv_in_state'), sac: g('inv_in_sac'), uen: '' },
+    SG: { key: 'SG', name: g('legal_sg_entity'), gstin: '', address: g('inv_sg_address'), state: '', sac: '', uen: g('inv_sg_uen') },
+    pan: g('inv_in_pan'), rate: rate > 0 ? rate : 18,
+  }
+}
+const r2 = (n: number) => Math.round(n * 100) / 100
+export function taxFor(client: any, currency: string, subtotal: number, s: { IN: Seller; rate: number }) {
+  if (currency === 'INR' && s.IN.gstin) {
+    const tax = r2(subtotal * s.rate / 100)
+    const same = !!client?.bill_state_code && client.bill_state_code === s.IN.state
+    const split = same ? { cgst: r2(tax / 2), sgst: r2(tax - r2(tax / 2)), igst: 0 } : { cgst: 0, sgst: 0, igst: tax }
+    return { subtotal, tax_rate: s.rate, tax_amount: tax, amount: r2(subtotal + tax), tax_label: same ? `CGST ${s.rate / 2}% + SGST ${s.rate / 2}%` : `IGST ${s.rate}%`, seller_key: 'IN', tax_split: split }
+  }
+  return { subtotal, tax_rate: 0, tax_amount: 0, amount: subtotal, tax_label: null as string | null, seller_key: currency === 'INR' ? 'IN' : 'SG', tax_split: null as any }
+}
+
 // The plan as priced in the client's billing currency (plan_prices row). No row for that currency means no price (0).
 export function priceFor(plan: any, prices: any[], currency: string) {
   if (!plan) return null
@@ -39,6 +66,7 @@ export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean
   const { data: all } = await svc.from('clients').select('id').order('created_at')
   const seq: Record<string, number> = {}; (all || []).forEach((c: any, i: number) => { seq[c.id] = i + 1 })
   const out: any[] = []
+  const sellers = await getSellers(svc)
   for (const c of clients || []) {
     const plan = priceFor((plans || []).find((p: any) => p.id === c.plan_id), prices || [], c.currency || 'INR')
     const yearly = c.billing_cycle === 'yearly'
@@ -49,8 +77,10 @@ export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean
     const start = addMonthsClamped(anchor, n * stepM)
     const end = addDays(addMonthsClamped(anchor, (n + 1) * stepM), -1)
     if (start > today) { out.push({ client: c.name, skipped: `next invoice on ${fmtDate(start)}` }); continue }
-    const amount = monthlyAmount(c, plan) * (yearly ? 12 : 1)
-    if (!amount) { out.push({ client: c.name, skipped: 'no price set' }); continue }
+    const subtotal = monthlyAmount(c, plan) * (yearly ? 12 : 1)
+    if (!subtotal) { out.push({ client: c.name, skipped: 'no price set' }); continue }
+    const tx = taxFor(c, c.currency || 'INR', subtotal, sellers)
+    const amount = tx.amount
     const label = `${fmtDate(start)} to ${fmtDate(end)}`
     let no = `PIQ-${start.slice(0, 4)}${start.slice(5, 7)}-${String(seq[c.id] || 0).padStart(3, '0')}`
     const { data: clash } = await svc.from('client_invoices').select('id').eq('invoice_no', no).maybeSingle()
@@ -58,7 +88,7 @@ export async function generateMonthlyInvoices(svc: any, opts: { dryRun?: boolean
     const currency = c.currency || 'INR'
     out.push({ client: c.name, invoice_no: no, period: label, amount, currency, due_on: addDays(today, TERMS_DAYS), created: !opts.dryRun })
     if (opts.dryRun) continue
-    const { error } = await svc.from('client_invoices').insert({ client_id: c.id, invoice_no: no, period_label: label, period_start: start, period_end: end, amount, currency, issued_on: today, due_on: addDays(today, TERMS_DAYS), kind: 'subscription' })
+    const { error } = await svc.from('client_invoices').insert({ client_id: c.id, invoice_no: no, period_label: label, period_start: start, period_end: end, amount, currency, issued_on: today, due_on: addDays(today, TERMS_DAYS), kind: 'subscription', subtotal: tx.subtotal, tax_rate: tx.tax_rate, tax_amount: tx.tax_amount, tax_label: tx.tax_label, seller_key: tx.seller_key, tax_split: tx.tax_split })
     if (error) { out[out.length - 1].created = false; out[out.length - 1].error = error.message; continue }
     await notifyAdmins(svc, c.id, `New ProcureIQ invoice ${no}`, `Invoice for ${label}: ${currency} ${amount.toLocaleString('en-IN')}, due ${addDays(today, TERMS_DAYS)}. See Billing for payment details.`)
   }
@@ -120,6 +150,8 @@ export async function runDailyBilling(svc: any) {
   const today = ymd(istDate())
   const log: any = { invoices_created: [], trial_converted: [], trial_ended_no_plan: [], trial_reminded: [], reminded: [], paused: [] }
   const support = await supportLine(svc)
+  const { data: due } = await svc.from('clients').select('name').eq('status', 'closed').eq('purge_after', today).is('purged_at', null)
+  for (const c of due || []) await notifyOwners(svc, 'A closed client is ready for data deletion', `${c.name} closed its account 30 days ago. Open Clients & Billing, select the client and use "Delete all data".`)
   const inv0 = await generateMonthlyInvoices(svc)
   log.invoices_created = inv0.results.filter((r: any) => r.created).map((r: any) => `${r.client} ${r.invoice_no}`)
 
@@ -162,4 +194,56 @@ export async function runDailyBilling(svc: any) {
     }
   }
   return { date: today, ...log }
+}
+
+// Tell the platform owner(s) something happened (bell + best-effort email). The recipient is whoever is in platform_owners.
+export async function notifyOwners(svc: any, title: string, body: string) {
+  try {
+    const { data: owners } = await svc.from('platform_owners').select('user_id')
+    const ids = (owners || []).map((o: any) => o.user_id)
+    if (!ids.length) return
+    for (const uid of ids) {
+      const { data: m } = await svc.from('company_members').select('company_id').eq('user_id', uid).eq('is_active', true).limit(1)
+      if (m?.[0]) await svc.from('notifications').insert({ company_id: m[0].company_id, user_id: uid, title, body, type: 'info', action_url: '/owner', action_label: 'Open Clients & Billing' })
+    }
+    if (process.env.RESEND_API_KEY) {
+      const { data: prof } = await svc.from('user_profiles').select('email').in('id', ids)
+      const to = (prof || []).map((p: any) => p.email).filter(Boolean)
+      if (to.length) await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: process.env.EMAIL_FROM || 'onboarding@resend.dev', to, subject: title, html: `<p>${body}</p>` }) }).catch(() => {})
+    }
+  } catch {}
+}
+
+// Permanently deletes a client's business data (all its entities and everything inside them) and the sign-ins that only belonged to it.
+// Billing records (client row + invoices) are kept for tax purposes unless deleteRecord is set (used for test data only).
+// Only ProcureIQ tables are touched.
+export async function purgeClient(svc: any, clientId: string, opts: { deleteRecord?: boolean } = {}) {
+  const { data: links } = await svc.from('client_companies').select('company_id').eq('client_id', clientId)
+  const cids: string[] = (links || []).map((l: any) => l.company_id)
+  const { data: mem } = cids.length ? await svc.from('company_members').select('user_id').in('company_id', cids) : { data: [] as any[] }
+  const users = Array.from(new Set((mem || []).map((m: any) => m.user_id)))
+  const counts: Record<string, number> = {}
+  const del = async (table: string, col: string) => {
+    if (!cids.length) return
+    const { count, error } = await svc.from(table).delete({ count: 'exact' }).in(col, cids)
+    if (!error) counts[table] = count || 0
+  }
+  for (const [t, c] of [['notifications', 'company_id'], ['email_queue', 'company_id'], ['approver_delegations', 'company_id'], ['user_sessions', 'company_id'], ['po_comments', 'company_id'],
+    ['approval_steps', 'company_id'], ['payments', 'company_id'], ['purchase_orders', 'company_id'], ['suppliers', 'company_id'], ['approval_requests', 'entity_id'], ['departments', 'entity_id'], ['audit_log', 'company_id']] as const) await del(t, c)
+  for (const id of cids) { try { const { data: f } = await svc.storage.from('attachments').list(id, { limit: 1000 }); if (f?.length) await svc.storage.from('attachments').remove(f.map((x: any) => `${id}/${x.name}`)) } catch {} }
+  if (cids.length) { await svc.from('client_companies').delete().eq('client_id', clientId); const { count } = await svc.from('companies').delete({ count: 'exact' }).in('id', cids); counts.companies = count || 0 }
+  // sign-ins that belonged only to this client (never a platform owner, never someone who is a member elsewhere)
+  let usersRemoved = 0
+  for (const uid of users as string[]) {
+    const { data: still } = await svc.from('company_members').select('company_id').eq('user_id', uid).limit(1)
+    const { data: own } = await svc.from('platform_owners').select('user_id').eq('user_id', uid).limit(1)
+    if (still?.length || own?.length) continue
+    await svc.from('user_profiles').delete().eq('id', uid)
+    const { error } = await svc.auth.admin.deleteUser(uid); if (!error) usersRemoved++
+  }
+  counts.users = usersRemoved
+  if (opts.deleteRecord) await svc.from('clients').delete().eq('id', clientId)
+  else await svc.from('clients').update({ status: 'closed', purged_at: new Date().toISOString() }).eq('id', clientId)
+  return counts
 }

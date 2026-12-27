@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
 import { isCompanyEmail, emailDomain, billingCurrencyFor, TRIAL_DAYS, ENTITY_CURRENCIES, COUNTRIES } from '@/lib/signup'
-import { addDays } from '@/lib/billing'
+import { addDays, notifyOwners } from '@/lib/billing'
 import { LEGAL_VERSION } from '@/lib/legal'
 
 export const dynamic = 'force-dynamic'
@@ -63,5 +63,6 @@ export async function POST(req: NextRequest) {
   await svc.from('client_companies').insert({ client_id: client.id, company_id: co.id })
   await svc.from('company_members').upsert({ user_id: user.id, company_id: co.id, roles: ['ADMIN', 'MAKER', 'L1', 'L2', 'L3', 'FINANCE'], is_active: true }, { onConflict: 'user_id,company_id' })
   await svc.from('audit_log').insert({ company_id: co.id, user_id: user.id, user_email: user.email, user_name: user.email, action: 'SELF_SERVE_SIGNUP', entity_type: 'organisation', entity_ref: client.id, new_values: { org, terms_version: LEGAL_VERSION, privacy_consent_version: LEGAL_VERSION, plan: plan.name, currency, trial_ends_on: client.trial_ends_on }, severity: 'info' }).then(() => {}, () => {})
+  await notifyOwners(svc, 'New ProcureIQ sign-up', `${org} (${user.email}) started a 7-day free trial on the ${plan.name} plan, billed in ${currency}.`)
   return NextResponse.json({ ok: true, companyId: co.id })
 }

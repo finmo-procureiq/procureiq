@@ -92,7 +92,7 @@ export default function OwnerPage() {
 
       {tab === 'plans' && <Plans plans={d.plans} reload={load} setMsg={setMsg} />}
       {tab === 'bank' && <Bank initial={d} setMsg={setMsg} />}
-      {tab === 'legal' && <Legal initial={d.legal || {}} setMsg={setMsg} />}
+      {tab === 'legal' && <Legal initial={d.legal || {}} inv={d.inv || {}} setMsg={setMsg} />}
     </div>
   )
 }
@@ -136,7 +136,8 @@ function NewClient({ plans, onDone, setMsg }: any) {
     </div>)
 }
 
-function Legal({ initial, setMsg }: any) {
+function Legal({ initial, inv, setMsg }: any) {
+  const [iv, setIv] = useState<any>({ in_gstin: inv?.in_gstin || '', in_address: inv?.in_address || '', in_state: inv?.in_state || '', in_sac: inv?.in_sac || '', in_pan: inv?.in_pan || '', sg_uen: inv?.sg_uen || '', sg_address: inv?.sg_address || '', gst_rate: inv?.gst_rate || '18' })
   const [v, setV] = useState<any>({ sg: initial.sg || '', india: initial.india || '', dpo: initial.dpo || '', grievance: initial.grievance || '', region: initial.region || '' })
   const [ok, setOk] = useState(false)
   const set = (k: string, x: string) => { setV({ ...v, [k]: x }); setOk(false) }
@@ -149,7 +150,19 @@ function Legal({ initial, setMsg }: any) {
       <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>Privacy / Data Protection Officer email<input style={inp} value={v.dpo} onChange={e => set('dpo', e.target.value)} /></label>
       <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>India Grievance Officer (name and email)<input style={inp} value={v.grievance} onChange={e => set('grievance', e.target.value)} /></label>
       <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>Where the data is hosted (for example, Singapore)<input style={inp} value={v.region} onChange={e => set('region', e.target.value)} /></label>
-      <div><button style={{ ...btn(), marginTop: 12 }} onClick={async () => { try { await api({ action: 'legal_save', ...v }); setOk(true); setMsg('') } catch (e: any) { setMsg(e.message) } }}>Save</button>{ok && <span style={{ marginLeft: 10, fontSize: 12, color: '#166534' }}>Saved</span>}</div>
+      <div style={{ fontWeight: 700, margin: '18px 0 4px' }}>Invoice details (printed on client invoices)</div>
+      <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>INR clients are invoiced by the India company; everyone else by the Singapore company. GST is added only to INR invoices and only once the India GSTIN is entered. Ask your chartered accountant to confirm the SAC code and rate before you rely on these invoices.</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <label style={{ fontSize: 12 }}>India GSTIN<input style={inp} maxLength={15} value={iv.in_gstin} onChange={e => { setIv({ ...iv, in_gstin: e.target.value.toUpperCase(), in_state: e.target.value.slice(0, 2) }); setOk(false) }} /></label>
+        <label style={{ fontSize: 12 }}>India state code (first 2 digits of GSTIN)<input style={inp} maxLength={2} value={iv.in_state} onChange={e => { setIv({ ...iv, in_state: e.target.value }); setOk(false) }} /></label>
+        <label style={{ fontSize: 12 }}>India PAN<input style={inp} maxLength={10} value={iv.in_pan} onChange={e => { setIv({ ...iv, in_pan: e.target.value.toUpperCase() }); setOk(false) }} /></label>
+        <label style={{ fontSize: 12 }}>SAC code<input style={inp} value={iv.in_sac} onChange={e => { setIv({ ...iv, in_sac: e.target.value }); setOk(false) }} /></label>
+        <label style={{ fontSize: 12 }}>GST rate %<input style={inp} value={iv.gst_rate} onChange={e => { setIv({ ...iv, gst_rate: e.target.value }); setOk(false) }} /></label>
+        <label style={{ fontSize: 12 }}>Singapore UEN<input style={inp} value={iv.sg_uen} onChange={e => { setIv({ ...iv, sg_uen: e.target.value }); setOk(false) }} /></label>
+      </div>
+      <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>India invoice address<textarea style={{ ...inp, height: 54, fontFamily: 'inherit' }} value={iv.in_address} onChange={e => { setIv({ ...iv, in_address: e.target.value }); setOk(false) }} /></label>
+      <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>Singapore invoice address<textarea style={{ ...inp, height: 54, fontFamily: 'inherit' }} value={iv.sg_address} onChange={e => { setIv({ ...iv, sg_address: e.target.value }); setOk(false) }} /></label>
+      <div><button style={{ ...btn(), marginTop: 12 }} onClick={async () => { try { await api({ action: 'legal_save', ...v, inv: iv }); setOk(true); setMsg('') } catch (e: any) { setMsg(e.message) } }}>Save</button>{ok && <span style={{ marginLeft: 10, fontSize: 12, color: '#166534' }}>Saved</span>}</div>
     </div>)
 }
 
@@ -271,6 +284,7 @@ function ClientView({ id, onBack }: { id: string; onBack: () => void }) {
         {f.trial_ends_on && f.status === 'trial' && <div style={{ fontSize: 12, color: '#6b7280', marginTop: 6 }}>Free trial ends on {f.trial_ends_on}.</div>}
         <label style={{ fontSize: 12, display: 'block', marginTop: 10 }}>Notes<textarea style={{ ...inp, height: 54 }} value={f.notes || ''} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
         <button style={{ ...btn(), marginTop: 10 }} onClick={() => run({ action: 'client_save', id, ...f })}>Save changes</button>{saved && <span style={{ marginLeft: 10, fontSize: 13, color: '#166534', fontWeight: 600 }}>✓ Saved</span>}
+        {id && f.status === 'closed' && <div style={{ marginTop: 12, padding: 10, border: '1px solid #fecaca', background: '#fef2f2', borderRadius: 8, fontSize: 13 }}>This client is closed{f.purge_after ? `. Its data can be deleted after ${f.purge_after}` : ''}. <button style={{ ...btn(false), marginLeft: 8, color: '#991b1b', borderColor: '#fecaca' }} onClick={() => { const n = window.prompt('This permanently deletes ALL of this client\'s data and sign-ins. It cannot be undone. Type the client name exactly to confirm:'); if (n) run({ action: 'client_purge', client_id: id, confirm_name: n }) }}>Delete all data…</button></div>}
         {f.status === 'suspended' && <span style={{ fontSize: 12, color: '#991b1b', marginLeft: 10 }}>While suspended, this client&apos;s users see an &ldquo;Account on hold&rdquo; screen.</span>}
       </div>
 

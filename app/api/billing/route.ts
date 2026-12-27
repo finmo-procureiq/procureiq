@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
 import { normaliseRoles } from '@/lib/access'
-import { addDays, notifyAdmins, priceFor } from '@/lib/billing'
+import { addDays, notifyAdmins, priceFor, getSellers, taxFor } from '@/lib/billing'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,11 +16,11 @@ export async function GET(req: NextRequest) {
   if (!normaliseRoles(mem?.roles || []).includes('ADMIN')) return NextResponse.json({ error: 'Admins only' }, { status: 403 })
   const { data: link } = await svc.from('client_companies').select('client_id').eq('company_id', companyId).maybeSingle()
   if (!link) return NextResponse.json({ client: null })
-  const { data: c } = await svc.from('clients').select('id, name, status, plan_id, custom_price, billing_cycle, extra_users, extra_entities, currency, trial_ends_on, suspended_reason, billing_exempt').eq('id', link.client_id).maybeSingle()
+  const { data: c } = await svc.from('clients').select('id, name, status, plan_id, custom_price, billing_cycle, extra_users, extra_entities, currency, trial_ends_on, suspended_reason, billing_exempt, bill_name, bill_address, bill_gstin, bill_state_code').eq('id', link.client_id).maybeSingle()
   const { data: plan0 } = c?.plan_id ? await svc.from('plans').select('id, name, max_entities, max_users').eq('id', c.plan_id).maybeSingle() : { data: null as any }
   const { data: pr } = c?.plan_id ? await svc.from('plan_prices').select('*').eq('plan_id', c.plan_id) : { data: [] as any[] }
   const plan = priceFor(plan0, pr || [], c?.currency || 'INR')
-  const { data: invoices } = await svc.from('client_invoices').select('invoice_no, period_label, amount, currency, issued_on, due_on, status, paid_on, payment_ref, kind, addon_type, addon_qty').eq('client_id', link.client_id).neq('status', 'void').order('issued_on', { ascending: false })
+  const { data: invoices } = await svc.from('client_invoices').select('invoice_no, period_label, amount, currency, issued_on, due_on, status, paid_on, payment_ref, kind, addon_type, addon_qty, subtotal, tax_amount, tax_label').eq('client_id', link.client_id).neq('status', 'void').order('issued_on', { ascending: false })
   const bankKeys = (c?.currency || 'INR') === 'USD' ? ['bank_details_usd'] : ['bank_details_inr', 'bank_details']
   const { data: bankRows } = await svc.from('platform_settings').select('key, value').in('key', bankKeys)
   const bank = { value: bankKeys.map(k => (bankRows || []).find((r: any) => r.key === k)?.value).find(Boolean) || '' }
@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
   const { data: allPr } = await svc.from('plan_prices').select('*').eq('currency', cur)
   const choices = (allPlans || []).map((p: any) => { const r = (allPr || []).find((x: any) => x.plan_id === p.id); return { id: p.id, name: p.name, max_entities: p.max_entities, max_users: p.max_users, price: Number(r?.price_monthly || 0), current: p.id === c?.plan_id } }).filter((p: any) => p.price > 0)
   const { data: sup } = await svc.from('platform_settings').select('value').eq('key', 'support_email').maybeSingle()
-  return NextResponse.json({ choices, currency: cur, support_email: sup?.value || '', usage, client: { name: c?.name, status: c?.status, trial_ends_on: c?.trial_ends_on, suspended_reason: c?.suspended_reason, billing_exempt: !!c?.billing_exempt }, plan, price: c?.custom_price ?? plan?.price_monthly ?? null, invoices: invoices || [], bank_details: bank?.value || '' })
+  return NextResponse.json({ choices, currency: cur, support_email: sup?.value || '', usage, client: { name: c?.name, status: c?.status, trial_ends_on: c?.trial_ends_on, suspended_reason: c?.suspended_reason, billing_exempt: !!c?.billing_exempt, bill_name: c?.bill_name || '', bill_address: c?.bill_address || '', bill_gstin: c?.bill_gstin || '', bill_state_code: c?.bill_state_code || '' }, plan, price: c?.custom_price ?? plan?.price_monthly ?? null, invoices: invoices || [], bank_details: bank?.value || '' })
 }
 
 // POST { companyId, type: 'user'|'entity', qty }: the Admin asks for extra capacity. An add-on invoice is raised; the extra seat
@@ -45,6 +45,16 @@ export async function POST(req: NextRequest) {
   const svc = createServiceClient()
   const { data: mem } = await svc.from('company_members').select('roles').eq('user_id', user.id).eq('company_id', b.companyId || '').eq('is_active', true).maybeSingle()
   if (!normaliseRoles(mem?.roles || []).includes('ADMIN')) return NextResponse.json({ error: 'Admins only' }, { status: 403 })
+  if (b.type === 'details') {
+    const { data: l } = await svc.from('client_companies').select('client_id').eq('company_id', b.companyId).maybeSingle()
+    if (!l) return NextResponse.json({ error: 'No billing account linked' }, { status: 400 })
+    const t = (x: any, n: number) => String(x || '').trim().slice(0, n)
+    const gstin = t(b.gstin, 15).toUpperCase()
+    if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) return NextResponse.json({ error: 'That GSTIN does not look right (15 characters, e.g. 29ABCDE1234F1Z5)' }, { status: 400 })
+    const state = gstin ? gstin.slice(0, 2) : t(b.state_code, 2)
+    await svc.from('clients').update({ bill_name: t(b.name, 120) || null, bill_address: t(b.address, 400) || null, bill_gstin: gstin || null, bill_state_code: state || null }).eq('id', l.client_id)
+    return NextResponse.json({ ok: true })
+  }
   if (b.type === 'plan') {
     const { data: link0 } = await svc.from('client_companies').select('client_id').eq('company_id', b.companyId).maybeSingle()
     if (!link0) return NextResponse.json({ error: 'No billing account linked' }, { status: 400 })
@@ -66,7 +76,7 @@ export async function POST(req: NextRequest) {
   const qty = Math.min(50, Math.max(1, Math.floor(Number(b.qty) || 1)))
   const { data: link } = await svc.from('client_companies').select('client_id').eq('company_id', b.companyId).maybeSingle()
   if (!link) return NextResponse.json({ error: 'No billing account linked' }, { status: 400 })
-  const { data: c } = await svc.from('clients').select('id, plan_id, currency').eq('id', link.client_id).maybeSingle()
+  const { data: c } = await svc.from('clients').select('id, plan_id, currency, bill_state_code').eq('id', link.client_id).maybeSingle()
   const { data: plan0 } = c?.plan_id ? await svc.from('plans').select('id, name').eq('id', c.plan_id).maybeSingle() : { data: null as any }
   const { data: pr } = c?.plan_id ? await svc.from('plan_prices').select('*').eq('plan_id', c.plan_id) : { data: [] as any[] }
   const plan = priceFor(plan0, pr || [], c?.currency || 'INR')
@@ -76,8 +86,10 @@ export async function POST(req: NextRequest) {
   if (open) return NextResponse.json({ ok: true, existing: true, invoice_no: open.invoice_no, amount: open.amount })
   const today = new Date().toISOString().slice(0, 10)
   const no = `PIQ-ADD-${today.replace(/-/g, '')}-${Math.floor(Math.random() * 900 + 100)}`
-  const amount = unit * qty
-  const { error } = await svc.from('client_invoices').insert({ client_id: link.client_id, invoice_no: no, period_label: `${qty} extra ${type}${qty > 1 ? 's' : ''} (monthly)`, amount, currency: plan?.currency || 'INR', issued_on: today, due_on: addDays(today, 3), kind: 'addon', addon_type: type, addon_qty: qty })
+  const sub = unit * qty
+  const tx = taxFor(c, plan?.currency || 'INR', sub, await getSellers(svc))
+  const amount = tx.amount
+  const { error } = await svc.from('client_invoices').insert({ client_id: link.client_id, invoice_no: no, period_label: `${qty} extra ${type}${qty > 1 ? 's' : ''} (monthly)`, amount, currency: plan?.currency || 'INR', issued_on: today, due_on: addDays(today, 3), kind: 'addon', subtotal: tx.subtotal, tax_rate: tx.tax_rate, tax_amount: tx.tax_amount, tax_label: tx.tax_label, seller_key: tx.seller_key, tax_split: tx.tax_split, addon_type: type, addon_qty: qty })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   await notifyAdmins(svc, link.client_id, `Add-on invoice ${no}`, `${qty} extra ${type}${qty > 1 ? 's' : ''}: ${plan?.currency || 'INR'} ${amount.toLocaleString('en-IN')}. The extra ${type} is available once the payment is received.`)
   return NextResponse.json({ ok: true, invoice_no: no, amount })

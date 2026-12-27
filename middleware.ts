@@ -61,7 +61,7 @@ export async function middleware(request: NextRequest) {
     }
     // 2. Paused (unpaid / trial ended / suspended) organisations: only the Billing screen and its data stay open.
     if (org.frozen) {
-      const open = path.startsWith('/billing') || path === '/api/billing' || path === '/api/companies' || path === '/api/companies/my-role' || path.startsWith('/account/security') || path === '/api/security'
+      const open = path.startsWith('/billing') || path === '/api/billing' || path.startsWith('/invoice') || path === '/api/invoice' || path.startsWith('/account/close') || path === '/api/account' || path === '/api/companies' || path === '/api/companies/my-role' || path.startsWith('/account/security') || path === '/api/security'
       if (!open) {
         if (path.startsWith('/api/')) return NextResponse.json({ error: 'account_paused' }, { status: 402 })
         const e = request.nextUrl.clone(); e.pathname = '/billing'; e.search = ''

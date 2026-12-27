@@ -152,6 +152,7 @@ export default function Sidebar() {
           </div>
         )}
         <Link href="/account/security" style={{ display:'block', fontSize:'12px', color:'rgba(196,176,240,0.8)', textDecoration:'none', margin:'0 0 8px 2px' }}>🔒 Security (2-step)</Link>
+        {can('/billing') && <Link href="/account/close" style={{ display:'block', fontSize:'12px', color:'rgba(196,176,240,0.8)', textDecoration:'none', margin:'0 0 8px 2px' }}>📦 Account &amp; data</Link>}
         <button onClick={signOut}
           style={{ background:'rgba(155,114,245,0.15)', border:'1px solid rgba(155,114,245,0.3)', color:'rgba(255,255,255,0.6)', fontSize:'12px', cursor:'pointer', padding:'6px 12px', borderRadius:'6px', width:'100%', textAlign:'left' }}>
           Sign out

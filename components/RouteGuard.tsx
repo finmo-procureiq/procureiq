@@ -37,8 +37,9 @@ export default function RouteGuard({ children }: { children: React.ReactNode }) 
   }
   if (suspended) {
     const isAdmin = (roles || []).includes('ADMIN')
-    if (isAdmin && pathname.startsWith('/billing')) return <>{children}</>
-    const msg = hold.reason === 'overdue'
+    if (isAdmin && (pathname.startsWith('/billing') || pathname.startsWith('/invoice') || pathname.startsWith('/account/close'))) return <>{children}</>
+    const msg = hold.reason === 'closed' ? 'This account has been closed. Admins can still download all the data from Account & data until it is deleted.'
+      : hold.reason === 'overdue'
       ? 'Your account is paused because an invoice was not paid by its due date. It reopens automatically as soon as the payment is confirmed.'
       : hold.reason === 'trial_ended' ? 'Your free trial has ended. Choose a plan from Billing to continue.'
       : 'Access to ProcureIQ for your organisation is currently paused.'
@@ -47,7 +48,7 @@ export default function RouteGuard({ children }: { children: React.ReactNode }) 
         <h2 style={{ margin:'0 0 8px', color:'#3C2B5A' }}>Account on hold</h2>
         <p style={{ color:'#6b7280', fontSize:14, lineHeight:1.6 }}>{msg}</p>
         {isAdmin
-          ? <button onClick={() => router.push('/billing')} style={{ marginTop:8, padding:'9px 16px', background:'#7c3aed', color:'#fff', border:'none', borderRadius:8, cursor:'pointer', fontWeight:600 }}>View invoice and how to pay</button>
+          ? <button onClick={() => router.push(hold.reason === 'closed' ? '/account/close' : '/billing')} style={{ marginTop:8, padding:'9px 16px', background:'#7c3aed', color:'#fff', border:'none', borderRadius:8, cursor:'pointer', fontWeight:600 }}>{hold.reason === 'closed' ? 'Download your data' : 'View invoice and how to pay'}</button>
           : <p style={{ color:'#6b7280', fontSize:14 }}>Please ask your organisation&apos;s Admin to settle the invoice.</p>}
         {hold.support && <p style={{ color:'#6b7280', fontSize:13, marginTop:14 }}>Already paid, or want to tell us something? Email <a href={'mailto:' + hold.support} style={{ color:'#7c3aed' }}>{hold.support}</a>.</p>}
       </div>

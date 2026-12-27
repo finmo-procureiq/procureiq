@@ -19,6 +19,7 @@ export const ROUTE_ACCESS: Record<string, readonly string[]> = {
   '/analytics':         APPROVERS,
   '/audit':             ['FINANCE', 'ADMIN'],
   '/billing':           ['ADMIN'],
+  '/invoice':           ['ADMIN'],
   '/admin':             ['ADMIN'],
 }
 
