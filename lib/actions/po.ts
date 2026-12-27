@@ -6,6 +6,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+import { APP_URL } from '@/lib/brand'
 import { writeAudit, createNotification, queueEmail } from '@/lib/actions/shared'
 
 // ── Validation schemas ─────────────────────────────────────────
@@ -225,7 +226,7 @@ export async function submitPOForApproval(po_id: string, company_id: string) {
         required_by: po.required_by || 'Not specified',
         level: currentLevel,
         company_name: (po.company as any)?.name,
-        action_url: `${process.env.NEXT_PUBLIC_APP_URL}/approvals/${po_id}`,
+        action_url: `${APP_URL}/approvals/${po_id}`,
       }
     })
   }
@@ -352,7 +353,7 @@ export async function approvePOStep(params: {
         to_email: cu.email, to_name: cu.full_name,
         template: 'approval_request',
         subject: `[${nextStep.level} Approval] ${po.po_number} awaiting you`,
-        variables: { approver_name: cu.full_name, po_number: po.po_number, amount: `${po.currency} ${Number(po.amount).toLocaleString()}`, level: nextStep.level, action_url: `${process.env.NEXT_PUBLIC_APP_URL}/approvals/${params.po_id}` },
+        variables: { approver_name: cu.full_name, po_number: po.po_number, amount: `${po.currency} ${Number(po.amount).toLocaleString()}`, level: nextStep.level, action_url: `${APP_URL}/approvals/${params.po_id}` },
       })
     }
   } else {
@@ -394,7 +395,7 @@ export async function approvePOStep(params: {
           amount: `${po.currency} ${Number(po.amount).toLocaleString()}`,
           approver_name: (member.user as any).full_name,
           company_name: (po.company as any)?.name,
-          action_url: `${process.env.NEXT_PUBLIC_APP_URL}/purchase-orders/${params.po_id}`,
+          action_url: `${APP_URL}/purchase-orders/${params.po_id}`,
         }
       })
     }
@@ -485,7 +486,7 @@ export async function rejectPOStep(params: {
         po_number: po.po_number,
         reason: params.reason,
         reviewer_name: (member.user as any).full_name,
-        action_url: `${process.env.NEXT_PUBLIC_APP_URL}/purchase-orders/${params.po_id}`,
+        action_url: `${APP_URL}/purchase-orders/${params.po_id}`,
       }
     })
   }

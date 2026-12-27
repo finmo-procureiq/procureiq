@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { APP_URL } from '@/lib/brand'
 import { createClient } from '@supabase/supabase-js'
 
 const supabase = createClient(
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
             <p><strong>Category:</strong> ${po.category || '—'}</p>
             <p><strong>Description:</strong> ${po.description || '—'}</p>
             <br/>
-            <a href="https://procureiq-gdja.onrender.com/approvals" style="background:#9B72F5;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:14px">Review &amp; Approve</a>
+            <a href="${APP_URL}/approvals" style="background:#9B72F5;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:14px">Review &amp; Approve</a>
             <p style="color:#9ca3af;font-size:12px;margin-top:24px">ProcureIQ Enterprise</p>
           </div>`
         )
@@ -158,7 +159,7 @@ export async function POST(req: NextRequest) {
               <p><strong>Amount:</strong> ${po.currency} ${Number(po.amount).toLocaleString()}</p>
               <p><strong>Previously Approved By:</strong> ${approverName}</p>
               <br/>
-              <a href="https://procureiq-gdja.onrender.com/approvals" style="background:#9B72F5;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:14px">Review &amp; Approve</a>
+              <a href="${APP_URL}/approvals" style="background:#9B72F5;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:14px">Review &amp; Approve</a>
               <p style="color:#9ca3af;font-size:12px;margin-top:24px">ProcureIQ Enterprise</p>
             </div>`
           )

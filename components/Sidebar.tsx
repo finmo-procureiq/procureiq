@@ -23,6 +23,9 @@ export default function Sidebar() {
   const supabase = createClient()
 
   useEffect(() => { init() }, [])
+  // After sign-in / 2-step setup the sidebar can still hold its pre-verification (locked or empty) state.
+  // Re-check on page changes until roles have loaded for a verified session.
+  useEffect(() => { if (!rolesLoaded || mfaGate || userRoles.length === 0) init() }, [pathname])
 
   async function init() {
     try {

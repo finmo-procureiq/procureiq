@@ -4,3 +4,5 @@ export const COMPANY = 'NodIQ'
 export const PRODUCT = 'ProcureIQ'
 export const TAGLINE = 'Procurement approvals, without the chasing'
 export const BRAND_LINE = `${PRODUCT} by ${COMPANY}`
+// Public web address of the app (used in links inside emails and notifications)
+export const APP_URL = 'https://getnodiq.com'
