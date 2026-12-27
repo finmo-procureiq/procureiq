@@ -111,6 +111,8 @@ export default function Sidebar() {
       <div style={{ padding:'8px 12px', borderBottom:'1px solid rgba(255,255,255,0.08)', display:'flex', alignItems:'center', gap:'4px' }}>
         <div style={{ flex:1 }}><GlobalSearch /></div>
         <NotificationBell />
+        <Link href="/account/security" title="Security (2-step)" aria-label="Security (2-step)" style={{ fontSize:'16px', textDecoration:'none', padding:'4px 5px', lineHeight:1 }}>🔒</Link>
+        {can('/billing') && <Link href="/account/close" title="Account & data" aria-label="Account & data" style={{ fontSize:'16px', textDecoration:'none', padding:'4px 5px', lineHeight:1 }}>📦</Link>}
       </div>
 
       <nav style={{ flex:1, padding:'8px 0', overflowY:'auto' }}>
@@ -151,8 +153,6 @@ export default function Sidebar() {
             <div style={{ fontSize:'11px', color:'rgba(196,176,240,0.6)', marginTop:'1px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{userProfile.email}</div>
           </div>
         )}
-        <Link href="/account/security" style={{ display:'block', fontSize:'12px', color:'rgba(196,176,240,0.8)', textDecoration:'none', margin:'0 0 8px 2px' }}>🔒 Security (2-step)</Link>
-        {can('/billing') && <Link href="/account/close" style={{ display:'block', fontSize:'12px', color:'rgba(196,176,240,0.8)', textDecoration:'none', margin:'0 0 8px 2px' }}>📦 Account &amp; data</Link>}
         <button onClick={signOut}
           style={{ background:'rgba(155,114,245,0.15)', border:'1px solid rgba(155,114,245,0.3)', color:'rgba(255,255,255,0.6)', fontSize:'12px', cursor:'pointer', padding:'6px 12px', borderRadius:'6px', width:'100%', textAlign:'left' }}>
           Sign out
