@@ -26,6 +26,13 @@ export default function Sidebar() {
   // After sign-in / 2-step setup the sidebar can still hold its pre-verification (locked or empty) state.
   // Re-check on page changes until roles have loaded for a verified session.
   useEffect(() => { if (!rolesLoaded || mfaGate || userRoles.length === 0) init() }, [pathname])
+  // Re-load as soon as the sign-in / 2-step state changes (e.g. right after entering or setting up the 2-step code on the same page).
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((ev: string) => {
+      if (ev === 'SIGNED_IN' || ev === 'TOKEN_REFRESHED' || ev === 'USER_UPDATED' || (ev as string) === 'MFA_CHALLENGE_VERIFIED') setTimeout(() => { init() }, 0)
+    })
+    return () => subscription.unsubscribe()
+  }, [])
 
   async function init() {
     try {
