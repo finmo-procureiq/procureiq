@@ -14,6 +14,15 @@ export default function BillingPage() {
   const cid = () => localStorage.getItem('activeCompanyId') || ''
   const load = () => fetch('/api/billing?companyId=' + cid()).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) setErr(j.error || 'Could not load'); else { setD(j); setDet({ name: j.client?.bill_name || '', address: j.client?.bill_address || '', gstin: j.client?.bill_gstin || '' }) } })
   useEffect(() => { load() }, [])
+  // Keep the page current: refresh the plan, usage and invoices every 30s and when the tab regains focus.
+  // (Only the data panels refresh; the billing-details form you may be typing in is left alone.)
+  const refresh = () => fetch('/api/billing?companyId=' + cid()).then(async r => { if (r.ok) setD(await r.json().catch(() => null)) }).catch(() => {})
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') refresh() }, 30000)
+    const onVis = () => { if (document.visibilityState === 'visible') refresh() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis) }
+  }, [])
   async function addon(type: 'user' | 'entity') {
     const r = await fetch('/api/billing', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ companyId: cid(), type, qty: 1 }) })
     const j = await r.json().catch(() => ({}))
