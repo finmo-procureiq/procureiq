@@ -2,6 +2,11 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
+  // The old Render address sends visitors to the main domain so search engines see one site. API calls (cron, webhooks) are left alone.
+  const host = (request.headers.get('host') || '').toLowerCase()
+  if (host === 'procureiq-gdja.onrender.com' && (request.method === 'GET' || request.method === 'HEAD') && !request.nextUrl.pathname.startsWith('/api/')) {
+    return NextResponse.redirect('https://getnodiq.com' + request.nextUrl.pathname + request.nextUrl.search, 308)
+  }
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
